@@ -40,7 +40,7 @@ interface IViewerConstructor {
 	name?: string;
 }
 
-export type PinType = 'issue' | 'risk' | 'bookmark' | 'ticket' | string | null;
+export type PinType = 'issue' | 'bookmark' | 'ticket' | string | null;
 
 export interface IPin {
 	id: string;
@@ -296,7 +296,7 @@ export class ViewerService {
 
 	public async isModelLoaded() {
 		await UnityUtil.onReady();
-		return UnityUtil.onLoaded();
+		await UnityUtil.onLoaded();
 	}
 
 	public getDefaultHighlightColor() {
@@ -827,19 +827,22 @@ export class ViewerService {
 		this.emit(VIEWER_EVENTS.MODEL_LOADING_START);
 		document.body.style.cursor = 'wait';
 
-		await UnityUtil.loadModel(teamspace, project, model, revision, isFederation, viewpoint);
-
-		await UnityUtil.onLoaded().then((bbox) => {
+		try {
+			await UnityUtil.loadModel(
+				teamspace,
+				project,
+				model,
+				revision,
+				isFederation,
+				viewpoint);
 			document.body.style.cursor = 'initial';
-
 			this.emit(VIEWER_EVENTS.MODEL_LOADED, 1);
-			this.emit(VIEWER_EVENTS.BBOX_READY, bbox);
-		}).catch((error) => {
+		} catch (error) {
 			document.body.style.cursor = 'initial';
 			if (error !== 'cancel') {
 				console.error('Unity error loading model= ', error);
 			}
-		});
+		};
 
 		return UnityUtil.onLoading();
 	}
@@ -1200,14 +1203,6 @@ export class ViewerService {
 	/**
 	 * Controlling
 	 */
-
-	public pauseRendering() {
-		UnityUtil.pauseRendering();
-	}
-
-	public resumeRendering() {
-		UnityUtil.resumeRendering();
-	}
 
 	public setModelCache = (cache: boolean) => {
 		if (cache) {
