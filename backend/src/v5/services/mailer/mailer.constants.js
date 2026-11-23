@@ -17,6 +17,7 @@
 
 const auditLogPassword = require('./templates/auditLogPassword');
 const clashError = require('./templates/clashError');
+const commentMention = require('./templates/commentMention');
 const dailyDigest = require('./templates/dailyDigest');
 const errorNotification = require('./templates/errorNotification');
 const listenerErrorNotification = require('./templates/listenerErrorNotification');
@@ -36,6 +37,7 @@ const templates = {
 	zombieProcessingStatuses,
 	auditLogPassword,
 	clashError,
+	commentMention,
 	teamspaceExpiryDigest,
 	teamspaceExpiringSoon,
 	teamspaceExpiringToday,

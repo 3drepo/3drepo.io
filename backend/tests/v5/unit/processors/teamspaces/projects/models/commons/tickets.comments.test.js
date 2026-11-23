@@ -27,6 +27,21 @@ const {
 	generateRandomBuffer,
 } = require('../../../../../../helper/dataGen');
 
+jest.mock('../../../../../../../../src/v5/models/tickets');
+const TicketsModel = require(`${src}/models/tickets`);
+
+jest.mock('../../../../../../../../src/v5/models/users');
+const UsersModel = require(`${src}/models/users`);
+
+jest.mock('../../../../../../../../src/v5/utils/permissions');
+const Permissions = require(`${src}/utils/permissions`);
+
+jest.mock('../../../../../../../../src/v5/processors/teamspaces');
+const TeamspacesProcessor = require(`${src}/processors/teamspaces`);
+
+jest.mock('../../../../../../../../src/v5/services/mailer');
+const Mailer = require(`${src}/services/mailer`);
+
 const Comments = require(`${src}/processors/teamspaces/projects/models/commons/tickets.comments`);
 
 jest.mock('../../../../../../../../src/v5/models/tickets.comments');
@@ -109,6 +124,125 @@ const testAddComment = () => {
 					project,
 					model,
 					data: expectedOutput });
+		});
+	});
+};
+
+const testEmailMentionedUsers = () => {
+	describe('Email mentioned users', () => {
+		const teamspace = generateRandomString();
+		const project = generateUUIDString();
+		const model = generateUUIDString();
+		const ticket = generateUUIDString();
+		const author = generateRandomString();
+		const ticketData = {
+			type: generateUUIDString(),
+			number: 42,
+			properties: { title: 'Ticket title' },
+		};
+		const authorProfile = { customData: { firstName: 'Comment', lastName: 'Author' } };
+		const expectedOutput = { _id: generateRandomString() };
+
+		const setupCommentMocks = (users, {
+			ticketData: ticketOverride = ticketData, profile = authorProfile,
+		} = {}) => {
+			CommentsModel.addComment.mockResolvedValueOnce(expectedOutput);
+			TicketsModel.getTicketById.mockResolvedValueOnce(ticketOverride);
+			UsersModel.getUserByUsername.mockResolvedValueOnce(profile);
+			UsersModel.getUsersByQuery.mockResolvedValueOnce(users);
+		};
+
+		test('should not check model access or send email when the mentioned user is not a teamspace member', async () => {
+			const mentionedUser = generateRandomString();
+			setupCommentMocks([{ user: mentionedUser, customData: { email: 'user@example.com', firstName: 'User' } }]);
+			TeamspacesProcessor.isTeamspaceMember.mockResolvedValueOnce(false);
+
+			await Comments.addComment(teamspace, project, model, ticket, {
+				message: `{m::${mentionedUser}}`,
+			}, author);
+
+			expect(TeamspacesProcessor.isTeamspaceMember).toHaveBeenCalledWith(teamspace, mentionedUser, true);
+			expect(Permissions.hasReadAccessToModel).not.toHaveBeenCalled();
+			expect(Mailer.sendEmail).not.toHaveBeenCalled();
+		});
+
+		test('should not send email when the mentioned user cannot read the model', async () => {
+			const mentionedUser = generateRandomString();
+			setupCommentMocks([{ user: mentionedUser, customData: { email: 'user@example.com', firstName: 'User' } }]);
+			TeamspacesProcessor.isTeamspaceMember.mockResolvedValueOnce(true);
+			Permissions.hasReadAccessToModel.mockResolvedValueOnce(false);
+
+			await Comments.addComment(teamspace, project, model, ticket, {
+				message: `{m::${mentionedUser}}`,
+			}, author);
+
+			expect(Permissions.hasReadAccessToModel).toHaveBeenCalledWith(
+				teamspace, project, model, mentionedUser,
+			);
+			expect(Mailer.sendEmail).not.toHaveBeenCalled();
+		});
+
+		test('should email each eligible mentioned user once with their first name', async () => {
+			const mentionedUsers = [generateRandomString(), generateRandomString()];
+			const users = mentionedUsers.map((user, index) => ({
+				user,
+				customData: { email: `user${index}@example.com`, firstName: `User${index}` },
+			}));
+			setupCommentMocks(users);
+			TeamspacesProcessor.isTeamspaceMember.mockResolvedValue(true);
+			Permissions.hasReadAccessToModel.mockResolvedValue(true);
+
+			await Comments.addComment(teamspace, project, model, ticket, {
+				message: `{m::${mentionedUsers[0]}} {m::${mentionedUsers[0]}} {m::${mentionedUsers[1]}}`,
+			}, author);
+
+			expect(UsersModel.getUsersByQuery).toHaveBeenCalledWith(
+				{ user: { $in: mentionedUsers } },
+				{ user: 1, 'customData.email': 1, 'customData.firstName': 1 },
+			);
+			expect(UsersModel.getUserByUsername).toHaveBeenCalledWith(author, {
+				'customData.firstName': 1,
+				'customData.lastName': 1,
+			});
+			expect(Mailer.sendEmail).toHaveBeenNthCalledWith(
+				1,
+				'COMMENT_MENTION',
+				'user0@example.com',
+				expect.objectContaining({ firstName: 'User0', mentionedBy: 'Comment Author' }),
+			);
+			expect(Mailer.sendEmail).toHaveBeenNthCalledWith(
+				2,
+				'COMMENT_MENTION',
+				'user1@example.com',
+				expect.objectContaining({ firstName: 'User1', mentionedBy: 'Comment Author' }),
+			);
+		});
+
+		test('should fall back to the author ID and ticket number when names are unavailable', async () => {
+			const mentionedUser = generateRandomString();
+			setupCommentMocks(
+				[{ user: mentionedUser, customData: { email: 'user@example.com', firstName: 'User' } }],
+				{
+					ticketData: { type: ticketData.type, number: ticketData.number },
+					profile: { customData: { firstName: '', lastName: '' } },
+				},
+			);
+			TeamspacesProcessor.isTeamspaceMember.mockResolvedValueOnce(true);
+			Permissions.hasReadAccessToModel.mockResolvedValueOnce(true);
+
+			await Comments.addComment(teamspace, project, model, ticket, {
+				message: `{m::${mentionedUser}}`,
+			}, author);
+
+			expect(Mailer.sendEmail).toHaveBeenCalledWith(
+				'COMMENT_MENTION',
+				'user@example.com',
+				expect.objectContaining({
+					mentionedBy: author,
+					ticketTitle: `Ticket ${ticketData.number}`,
+					link: expect.stringContaining('/t/tickets/'),
+				}),
+			);
 		});
 	});
 };
@@ -355,6 +489,7 @@ const testGetCommentById = () => {
 
 describe(determineTestGroup(__filename), () => {
 	testAddComment();
+	testEmailMentionedUsers();
 	testImportComments();
 	testUpdateComment();
 	testDeleteComment();
