@@ -112,7 +112,7 @@ export const GroupItem = ({ override }: GroupProps) => {
 		const objects = convertToV4GroupNodes(group as Group);
 		dispatch(TreeActions.clearCurrentlySelected());
 		dispatch(TreeActions.showNodesBySharedIds(objects));
-		const selectionColor = isHidden ? [255, 255, 255] : color;
+		const selectionColor = color;
 		dispatch(TreeActions.selectNodesBySharedIds(objects, selectionColor?.map((c) => c / 255)));
 	};
 
