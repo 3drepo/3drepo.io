@@ -16,6 +16,9 @@
  */
 
 import Ajv, { ValidateFunction } from 'ajv';
+import axios from 'axios';
+import { cookies } from '../v5/helpers/cookie.helper';
+import { fetchUser } from '../v5/services/api/currentUser';
 
 type JsonRpcId = string | number | null;
 type JsonSchema = Record<string, unknown>;
@@ -51,7 +54,7 @@ type RpcConnection = {
 };
 
 type UnityUtilRpcApi = {
-	connect: (url: string | URL) => RpcConnection;
+	connect: (url: string | URL) => Promise<RpcConnection>;
 };
 
 declare global {
@@ -140,20 +143,30 @@ const isValidId = (id: unknown): id is JsonRpcId => (
 	id === null || typeof id === 'string' || typeof id === 'number'
 );
 
+const logInvalidRequest = (code: number, message: string, data?: string): void => {
+	console.error('UnityUtilRPC invalid request:', { code, message, ...(data ? { data } : {}) });
+};
+
 const makeErrorResponse = (
 	id: JsonRpcId,
 	code: number,
 	message: string,
 	data?: string,
-): JsonRpcResponse => ({
-	jsonrpc: '2.0',
-	id,
-	error: {
-		code,
-		message,
-		...(data ? { data } : {}),
-	},
-});
+): JsonRpcResponse => {
+	if (code === -32700 || code === -32600 || code === -32601 || code === -32602) {
+		logInvalidRequest(code, message, data);
+	}
+
+	return {
+		jsonrpc: '2.0',
+		id,
+		error: {
+			code,
+			message,
+			...(data ? { data } : {}),
+		},
+	};
+};
 
 const makeSuccessResponse = (id: JsonRpcId, result: unknown): JsonRpcResponse => ({
 	jsonrpc: '2.0',
@@ -166,6 +179,13 @@ const dispatchRequest = async (
 	getCommands: () => Promise<CommandMetadataMap>,
 	compiledCommands: Map<string, CompiledCommand>,
 ): Promise<JsonRpcResponse | null> => {
+	if (isRecord(request) && request.jsonrpc === '2.0' && !('method' in request)
+		&& isRecord(request.error) && typeof request.error.code === 'number'
+		&& typeof request.error.message === 'string') {
+		console.error('UnityUtilRPC received an RPC error:', request.error);
+		return null;
+	}
+
 	if (!isRecord(request) || request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
 		return makeErrorResponse(null, -32600, 'Invalid Request');
 	}
@@ -220,6 +240,9 @@ const dispatchRequest = async (
 		return hasId ? makeSuccessResponse(id, responseResult) : null;
 	} catch (error) {
 		if (!hasId) {
+			if (error instanceof RpcError) {
+				logInvalidRequest(error.code, error.message, error.data);
+			}
 			return null;
 		}
 
@@ -270,7 +293,17 @@ const dispatchMessage = async (
 	return filteredResponses.length ? filteredResponses : null;
 };
 
-const connect = (url: string | URL): RpcConnection => {
+/**
+ * Connect to a trusted bridge, sending the current user's API key on open.
+ * The returned promise rejects if the user profile or API key is unavailable.
+ */
+const connect = async (url: string | URL): Promise<RpcConnection> => {
+	axios.defaults.headers['X-CSRF-TOKEN'] = cookies('csrf_token');
+	const { apiKey } = await fetchUser();
+	if (!apiKey) {
+		throw new Error('The current user does not have a 3D Repo API key');
+	}
+
 	const socket = new WebSocket(url);
 	const compiledCommands = new Map<string, CompiledCommand>();
 	let metadataPromise: Promise<CommandMetadataMap> | undefined;
@@ -280,8 +313,12 @@ const connect = (url: string | URL): RpcConnection => {
 		return metadataPromise;
 	};
 
+	const onOpen = (): void => {
+		socket.send(JSON.stringify({ type: 'authenticate', token: apiKey }));
+	};
+
 	const onMessage = (event: MessageEvent): void => {
-		void dispatchMessage(event.data, getCommands, compiledCommands)
+		dispatchMessage(event.data, getCommands, compiledCommands)
 			.then((response) => {
 				if (response && socket.readyState === WebSocket.OPEN) {
 					socket.send(JSON.stringify(response));
@@ -299,11 +336,13 @@ const connect = (url: string | URL): RpcConnection => {
 			});
 	};
 
+	socket.addEventListener('open', onOpen);
 	socket.addEventListener('message', onMessage);
 
 	return {
 		socket,
 		close: () => {
+			socket.removeEventListener('open', onOpen);
 			socket.removeEventListener('message', onMessage);
 			if (socket.readyState < WebSocket.CLOSING) {
 				socket.close();
