@@ -111,7 +111,7 @@
   "resolutions": {
     "string-width": "4.2.3",
     "wrap-ansi": "6.2.0",
-    "cross-spawn": "7.0.6",
+    "cross-spawn": "7.1.0",
     "engine.io": "6.6.11",
     "ip-address": "10.7.4",
     "micromatch": "4.0.8",
