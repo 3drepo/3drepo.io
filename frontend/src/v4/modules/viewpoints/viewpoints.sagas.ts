@@ -27,14 +27,12 @@ import { dispatch } from '@/v5/helpers/redux.helpers';
 import { VIEWER_CLIP_MODES } from '@/v4/constants/viewer';
 import { getViewpointWithGroups } from '@/v5/helpers/viewpoint.helpers';
 import { ROUTES } from '../../constants/routes';
-import { prepareGroup } from '../../helpers/groups';
 import { createGroupsFromViewpoint, generateViewpoint,
-	mergeGroupsDataFromViewpoint, setGroupData } from '../../helpers/viewpoints';
+	mergeGroupsDataFromViewpoint } from '../../helpers/viewpoints';
 import * as API from '../../services/api';
 import { Viewer } from '../../services/viewer/viewer';
 import { DialogActions } from '../dialog';
 import { ModelActions } from '../model';
-import { selectCurrentRevisionId } from '../model';
 import { SequencesActions } from '../sequences';
 import { SnackbarActions } from '../snackbar';
 import { TreeActions } from '../tree';
@@ -216,6 +214,11 @@ export function* showViewpoint({teamspace, modelId, view, ignoreCamera}) {
 		if (viewpoint.highlighted_group?.objects?.length > 0) {
 			yield put(TreeActions.selectNodesBySharedIds(viewpoint.highlighted_group.objects));
 			window.dispatchEvent(new Event('resize'));
+		}
+
+		// This handles multiple highlighted groups, which is a V5 feature.
+		for (const highlightedGroup of viewpoint.highlighted_groups || []) {
+			yield put(TreeActions.selectNodesBySharedIds(highlightedGroup.objects, highlightedGroup.color));
 		}
 
 		// Because the viewpoint is set here instead of derived from the selectors,

@@ -16,12 +16,12 @@
  */
 
 import { formatMessage } from '@/v5/services/intl';
-import { Group, GroupOverride, Viewpoint, ViewpointState } from '@/v5/store/tickets/tickets.types';
-import { useEffect, useState } from 'react';
+import { Group, GroupOverride, OverrideType, Viewpoint, ViewpointState } from '@/v5/store/tickets/tickets.types';
+import { useEffect, useMemo, useState } from 'react';
 import { useDispatch, useSelector, useStore } from 'react-redux';
 import { TreeActions } from '@/v4/modules/tree';
-import { convertToV4GroupNodes, toGroupPropertiesDicts } from '@/v5/helpers/viewpoint.helpers';
-import { cloneDeep, isEmpty, isString, isUndefined, uniqBy, xor } from 'lodash';
+import { convertToV4GroupNodes } from '@/v5/helpers/viewpoint.helpers';
+import { cloneDeep, isEmpty, isString, uniqBy } from 'lodash';
 import { VIEWER_PANELS } from '@/v4/constants/viewerGui';
 import { selectLeftPanels } from '@/v4/modules/viewerGui';
 import { selectHiddenGeometryVisible } from '@/v4/modules/tree/tree.selectors';
@@ -31,9 +31,11 @@ import { TicketsCardHooksSelectors } from '@/v5/services/selectorsHooks';
 import { Container, Popper } from './ticketGroups.styles';
 import { GroupsAccordion } from './groupsAccordion/groupsAccordion.component';
 import { TicketGroupsContextComponent } from './ticketGroupsContext.component';
-import { GroupSettingsForm } from './groups/groupActionMenu/groupSettingsForm/groupSettingsForm.component';
+import { ColouredGroupsContextComponent } from './colouredGroupsContext.component';
+import { TicketGroupForm } from './groups/groupActionMenu/ticketGroupForm/ticketGroupForm.component';
 import { Viewer as ViewerService } from '@/v4/services/viewer/viewer';
 import { VIEWER_EVENTS } from '@/v4/constants/viewer';
+import { v4 as uuid } from 'uuid';
 
 export const getPossiblePrefixes = (overrides: GroupOverride[] = []): string[][] => {
 	const prefixes = overrides.map(({ prefix }) => (prefix)).filter(Boolean);
@@ -56,121 +58,175 @@ interface TicketGroupsProps {
 	onChange?: (newvalue) => void;
 	onBlur?: () => void;
 	isDirty?: boolean;
+	newGroupsHandle?: any;
 }
 
-enum OverrideType {
-	COLORED = 'colored',
-	HIDDEN = 'hidden',
-}
-
-const NO_OVERRIDE_SELECTED = { index: -1, type: OverrideType.COLORED };
+const NO_OVERRIDE_SELECTED = { key: null, type: OverrideType.COLORED };
 const NO_EDIT_OVERRIDE_SELECTED = { override: null, type: OverrideType.COLORED, editing: false };
 
-let count = 0;
+const getGroupId = ({ group }: GroupOverride) => (isString(group) ? group : group._id);
+const getGroupKey = ({ group, key }: GroupOverride): string => getGroupId({ group, key }) || key || '';
+const addKeysToGroups = (groups: GroupOverride[] = []) => groups.map((groupOverride) => ({
+	...groupOverride,
+	key: getGroupId(groupOverride) || groupOverride.key || uuid(),
+}));
 
-export const TicketGroups = ({ value, onChange, onBlur, isDirty }: TicketGroupsProps) => {
+export const TicketGroups = ({ value, onChange, onBlur, isDirty, newGroupsHandle }: TicketGroupsProps) => {
 	const dispatch = useDispatch();
+
+	const state: Partial<ViewpointState> = useMemo(() => {
+		const currentState: Partial<ViewpointState> = value?.state || {};
+		return {
+			...currentState,
+			colored: currentState.colored && addKeysToGroups(currentState.colored),
+			hidden: currentState.hidden && addKeysToGroups(currentState.hidden),
+			selected: currentState.selected && addKeysToGroups(currentState.selected),
+			shown: currentState.shown && addKeysToGroups(currentState.shown),
+		};
+	}, [value]);
+	const [selectedColouredKeys, setColouredKeys] = useState(NO_OVERRIDE_SELECTED);
+	
 	const [editingOverride, setEditingOverride] = useState(NO_EDIT_OVERRIDE_SELECTED);
-	const [highlightedOverride, setHighlightedOverride] = useState(NO_OVERRIDE_SELECTED);
-	const [selectedHiddenIndexes, setSelectedHiddenIndexes] = useState([]);
-	const [selectedColorIndexes, setSelectedColorIndexes] = useState((value.state?.colored || []).map((_, index) => index));
 	const hasClearedOverrides = TicketsCardHooksSelectors.selectTicketHasClearedOverrides();
 	const [isLoading, setIsLoading] = useState(hasClearedOverrides);
 
-	const state: Partial<ViewpointState> = value.state || {};
 	const leftPanels = useSelector(selectLeftPanels);
 	const isSecondaryCard = leftPanels[0] !== VIEWER_PANELS.TICKETS;
 	const store = useStore();
 
-	const clearHighlightedIndex = () => setHighlightedOverride(NO_OVERRIDE_SELECTED);
+	const clearHighlightedKey = () => setColouredKeys(NO_OVERRIDE_SELECTED);
 
-	const onSetHighlightedIndex = (type) => (index) => setHighlightedOverride({ type, index });
+	const onSetHighlightedKey = (type) => (key) => setColouredKeys({ type, key });
 
-	const getHighlightedIndexByType = (type) => {
-		if (highlightedOverride.type !== type) return -1;
-		return highlightedOverride.index;
+	const getHighlightedKeyByType = (type) => {
+		if (selectedColouredKeys.type !== type) return null;
+		return selectedColouredKeys.key;
 	};
 
-	const onDeleteGroups = (type) => (indexes) => {
+	const getGroupsByKey = (type: OverrideType) => new Map<string, GroupOverride>(
+		(state?.[type] || []).map((groupOverride) => [getGroupKey(groupOverride), groupOverride]),
+	);
+
+	const onSetEditGroup = (type) => (key?: string) => {
+		const override = key ? getGroupsByKey(type).get(key) : null;
+		setEditingOverride({ override: cloneDeep(override), type, editing: true });
+	};
+
+	useEffect(() => {
+		if (!newGroupsHandle) return;
+		newGroupsHandle.current = { triggerNewGroup: onSetEditGroup };
+	}, [onSetEditGroup, newGroupsHandle]);
+
+	const unhighlightOverrides = (overrides: GroupOverride[]) => {
+		const objects = overrides.flatMap(({ group }) => convertToV4GroupNodes(group as Group));
+		if (objects.length) {
+			dispatch(TreeActions.deselectNodesBySharedIds(objects));
+		}
+	};
+
+	const onDeleteGroups = (type) => (keys: string[]) => {
 		const newVal = cloneDeep(value);
-		newVal.state[type] = newVal.state[type].filter((o, i) => !indexes.includes(i));
+		newVal.state[type] = state[type].filter((override) => !keys.includes(getGroupKey(override)));
+
 		onChange?.(newVal);
-		if (highlightedOverride.type === type && indexes.includes(highlightedOverride.index)) {
-			clearHighlightedIndex();
+		if (selectedColouredKeys.type === type && keys.includes(selectedColouredKeys.key)) {
+			clearHighlightedKey();
 		}
 	};
 
-	const onSetEditGroup = (type) => (index) => {
-		setEditingOverride({ override: cloneDeep(state?.[type]?.[index]), type, editing:true });
-	};
+	const onHiddenOverridesAction = (overrides: GroupOverride[]) => {
+		const objects = overrides.flatMap(({ group }) => convertToV4GroupNodes(group as Group));
 
-	const onSelectedHiddenGroupChange = (indexes: number[]) => {
-		setSelectedHiddenIndexes(indexes);
-		if (highlightedOverride.type === OverrideType.HIDDEN && indexes.includes(highlightedOverride.index)) {
-			setHighlightedOverride(NO_OVERRIDE_SELECTED);
-		}
-		const diffIndexes = xor(indexes, selectedHiddenIndexes);
-		const hideNodes = indexes.length > selectedHiddenIndexes.length;
-		const objects = diffIndexes.flatMap((i) => convertToV4GroupNodes(state.hidden[i]?.group as Group));
-		if (hideNodes) {
+		if (objects.length) {
 			dispatch(TreeActions.hideNodesBySharedIds(objects));
-		} else {
-			dispatch(TreeActions.showNodesBySharedIds(objects));
 		}
+	};
+
+	const onHiddenGroupsAction = (keys: string[]) => {
+		onHiddenOverridesAction(keys
+			.map((key) => getGroupsByKey(OverrideType.HIDDEN).get(key))
+			.filter(Boolean));
+	};
+
+	const onShownOverridesAction = (overrides: GroupOverride[]) => {
+		const objects = overrides.flatMap(({ group }) => convertToV4GroupNodes(group as Group));
+
+		if (objects.length) {
+			dispatch(TreeActions.isolateNodesBySharedIds(objects));
+		}
+	};
+
+	const onShownGroupsAction = (keys: string[]) => {
+		onShownOverridesAction(keys
+			.map((key) => getGroupsByKey(OverrideType.SHOWN).get(key))
+			.filter(Boolean));
+	};
+
+	const onSelectedOverridesAction = (overrides: GroupOverride[], clearSelection = true) => {
+		if (clearSelection) dispatch(TreeActions.clearCurrentlySelected());
+		overrides.forEach((override) => {
+			const objects = convertToV4GroupNodes(override.group as Group);
+			dispatch(TreeActions.showNodesBySharedIds(objects));
+			dispatch(TreeActions.selectNodesBySharedIds(
+				objects,
+				override.color?.map((component) => component / 255),
+			));
+		});
+	};
+
+	const onSelectedGroupsAction = (keys: string[]) => {
+		onSelectedOverridesAction(keys
+			.map((key) => getGroupsByKey(OverrideType.SELECTED).get(key))
+			.filter(Boolean));
 	};
 
 	const cancelEdition = () => setEditingOverride(NO_EDIT_OVERRIDE_SELECTED);
 
-	const groupHasId = ({ group }: GroupOverride) => !!(group as Group)._id;
-	const groupHasKey = ({ key }: GroupOverride) => !isUndefined(key);
-
 	const onSubmit = (overrideValue) => {
 		const newVal = cloneDeep(value || {});
-		if (!newVal.state) {
-			newVal.state = { showHidden: selectHiddenGeometryVisible(store.getState()) };
-		}
-		const groupsOfType = state[editingOverride.type];
+		newVal.state = {
+			...cloneDeep(state),
+			showHidden: state.showHidden ?? selectHiddenGeometryVisible(store.getState()),
+		};
+		const groupsOfType = state[editingOverride.type] || [];
+		const groupId = getGroupId(overrideValue);
+		const key = groupId || overrideValue.key || editingOverride.override?.key || uuid();
+		let index = groupsOfType.findIndex((override) => getGroupKey(override) === key);
 
-		let index = groupsOfType?.findIndex(({ group, key }: any) =>  {
-			// Is updating an existing group
-			if (groupHasId(overrideValue)) { 
-				return overrideValue.group._id === group._id;
-			}
-
-			// If updating a new group
-			if (groupHasKey(overrideValue)) {
-				return overrideValue.key === key;
-			}
-		});
-
-
-		// It the group is no longer there it will be saved as a new group
-		if (index === -1 && groupHasId(overrideValue)) {
+		if (index === -1 && groupId) {
 			delete overrideValue.group._id; 
 		}
 
-		if (!groupHasId(overrideValue) && !groupHasKey(overrideValue)) {
-			overrideValue.key = count++;
-		}
+		overrideValue.key = index === -1 && groupId ? uuid() : key;
 
-		// If the group was not found in the groups array is a new group so it goes last
 		if (index === -1) {
 			index = groupsOfType?.length;
-		}
-
-		// If settingsFormGroups is undefined then this is the first group in the list
-		if (!groupsOfType) {
-			index = 0;
 		}
 
 		newVal.state[editingOverride.type] ||= [];
 		newVal.state[editingOverride.type][index] = overrideValue;
 
+		switch (editingOverride.type) {
+			case OverrideType.SELECTED:
+				onSelectedOverridesAction([overrideValue], false);
+				break;
+			case OverrideType.HIDDEN:
+				unhighlightOverrides([overrideValue]);
+				onHiddenOverridesAction([overrideValue]);
+				break;
+			case OverrideType.SHOWN:
+				unhighlightOverrides([overrideValue]);
+				onShownOverridesAction((newVal.state.shown || []).filter(({ group }) => !isString(group)));
+				break;
+			default:
+				break;
+		}
+
 		onChange?.(newVal);
 		cancelEdition();
 
-		if (highlightedOverride.index === index && editingOverride.type === highlightedOverride.type) {
-			clearHighlightedIndex();
+		if (selectedColouredKeys.key === overrideValue.key && editingOverride.type === selectedColouredKeys.type) {
+			clearHighlightedKey();
 		}
 	};
 
@@ -179,84 +235,99 @@ export const TicketGroups = ({ value, onChange, onBlur, isDirty }: TicketGroupsP
 	}, [value, isDirty]);
 
 	useEffect(() => {
-		if (highlightedOverride.index === NO_OVERRIDE_SELECTED.index) {
-			dispatch(TreeActions.clearCurrentlySelected());
-		}
-	}, [highlightedOverride]);
-
-	useEffect(() => {
-		const colored = selectedColorIndexes.map((i) => state.colored[i]).filter(Boolean);
-		if (colored.some(({ group }) => isString(group))) return;
-		TicketsCardActionsDispatchers.setOverrides(toGroupPropertiesDicts(colored));
-	}, [selectedColorIndexes, value]);
-
-	useEffect(() => {
 		if (!isLoading || !hasClearedOverrides) return;
 		setIsLoading(false);
-	}, [hasClearedOverrides]);
+	}, [hasClearedOverrides, isLoading]);
+
 
 	useEffect(() => {
 		ViewpointsActionsDispatchers.clearColorOverrides();
-
-		ViewerService.on(VIEWER_EVENTS.BACKGROUND_SELECTED, clearHighlightedIndex);
-
+		ViewerService.on(VIEWER_EVENTS.BACKGROUND_SELECTED, clearHighlightedKey);
 		TicketsCardActionsDispatchers.setEditingGroups(true);
 		return () => {
-			ViewerService.off(VIEWER_EVENTS.BACKGROUND_SELECTED, clearHighlightedIndex);
+			ViewerService.off(VIEWER_EVENTS.BACKGROUND_SELECTED, clearHighlightedKey);
 			TicketsCardActionsDispatchers.setEditingGroups(false);
 		};
 	}, []);
-
-	const addKeyToGroupsWithoutIdentifier = (groups) => {
-		const group = groups[0];
-		if (!group || groupHasId(group) || groupHasKey(group)) return groups;
-		return groups.map((groupOverride) => ({ ...groupOverride, key: count++ }));
-	};
-
+	
 	useEffect(() => {
 		const stateWithGroupsWithKeys = { ...state };
-		if (state.colored) {
-			stateWithGroupsWithKeys.colored = addKeyToGroupsWithoutIdentifier(state.colored);
-		}
-		if (state.hidden) {
-			stateWithGroupsWithKeys.hidden = addKeyToGroupsWithoutIdentifier(state.hidden);
-		}
-		if (isEmpty(stateWithGroupsWithKeys)) return;
+		const hasMissingKeys = [...(state.colored || []), ...(state.selected || []), ...(state.shown || []), ...(state.hidden || [])]
+			.some((override) => !override.key || getGroupKey(override) !== override.key);
+		if (isEmpty(stateWithGroupsWithKeys) || !hasMissingKeys) return;
 		onChange({ ...value, state: stateWithGroupsWithKeys });
 	}, []);
+	
+	useEffect(() => {
+		if (isLoading) return;
+		if (state.selected?.length > 0) onSelectedGroupsAction(state.selected?.map((override) => override.key));
+		if (state.shown?.length > 0) onShownGroupsAction(state.shown?.map((override) => override.key));
+		if (state.hidden?.length > 0) onHiddenGroupsAction(state.hidden?.map((override) => override.key));
+	}, [isLoading]);
 
 	if (isLoading) return (<Loader />);
-
 	return (
-		<Container onClick={clearHighlightedIndex}>
-			<TicketGroupsContextComponent
-				groupType={OverrideType.COLORED}
+		<Container onClick={clearHighlightedKey}>
+			<ColouredGroupsContextComponent
 				onDeleteGroups={onDeleteGroups(OverrideType.COLORED)}
-				onSelectedGroupsChange={setSelectedColorIndexes}
 				overrides={state.colored || []}
 				onEditGroup={onSetEditGroup(OverrideType.COLORED)}
-				highlightedIndex={getHighlightedIndexByType(OverrideType.COLORED)}
-				clearHighlightedIndex={clearHighlightedIndex}
-				setHighlightedIndex={onSetHighlightedIndex(OverrideType.COLORED)}
+				highlightedKey={getHighlightedKeyByType(OverrideType.COLORED)}
+				setHighlightedKey={onSetHighlightedKey(OverrideType.COLORED)}
+				hasClearedOverrides={hasClearedOverrides}
 			>
-				<GroupsAccordion
-					title={formatMessage({ id: 'ticketCard.groups.coloured', defaultMessage: 'Coloured Groups' })}
-				/>
-			</TicketGroupsContextComponent>
-			<TicketGroupsContextComponent
-				groupType={OverrideType.HIDDEN}
-				onDeleteGroups={onDeleteGroups(OverrideType.HIDDEN)}
-				onSelectedGroupsChange={onSelectedHiddenGroupChange}
-				overrides={state.hidden || []}
-				onEditGroup={onSetEditGroup(OverrideType.HIDDEN)}
-				highlightedIndex={getHighlightedIndexByType(OverrideType.HIDDEN)}
-				setHighlightedIndex={onSetHighlightedIndex(OverrideType.HIDDEN)}
-				clearHighlightedIndex={clearHighlightedIndex}
-			>
-				<GroupsAccordion
-					title={formatMessage({ id: 'ticketCard.groups.hidden', defaultMessage: 'Hidden Groups' })}
-				/>
-			</TicketGroupsContextComponent>
+				{state.colored?.length > 0 && (
+					<GroupsAccordion
+						title={formatMessage({ id: 'ticketCard.groups.coloured', defaultMessage: 'Coloured Groups' })}
+					/>
+				)}
+			</ColouredGroupsContextComponent>
+			{state.selected?.length > 0 && (
+				<TicketGroupsContextComponent
+					groupType={OverrideType.SELECTED}
+					onDeleteGroups={onDeleteGroups(OverrideType.SELECTED)}
+					onOverrideAction={onSelectedGroupsAction}
+					overrides={state.selected}
+					onEditGroup={onSetEditGroup(OverrideType.SELECTED)}
+					highlightedKey={getHighlightedKeyByType(OverrideType.SELECTED)}
+					setHighlightedKey={onSetHighlightedKey(OverrideType.SELECTED)}
+				>
+					<GroupsAccordion
+						title={formatMessage({ id: 'ticketCard.groups.selected', defaultMessage: 'Selected Groups' })}
+					/>
+				</TicketGroupsContextComponent>
+			)}
+			{state.shown?.length > 0 && (
+				<TicketGroupsContextComponent
+					groupType={OverrideType.SHOWN}
+					onOverrideAction={onShownGroupsAction}
+					onDeleteGroups={onDeleteGroups(OverrideType.SHOWN)}
+					overrides={state.shown}
+					onEditGroup={onSetEditGroup(OverrideType.SHOWN)}
+					highlightedKey={getHighlightedKeyByType(OverrideType.SHOWN)}
+					setHighlightedKey={onSetHighlightedKey(OverrideType.SHOWN)}
+				>
+					<GroupsAccordion
+						title={formatMessage({ id: 'ticketCard.groups.shown', defaultMessage: 'Shown Groups' })}
+					/>
+				</TicketGroupsContextComponent>
+			)}
+
+			{state.hidden?.length > 0 && (
+				<TicketGroupsContextComponent
+					groupType={OverrideType.HIDDEN}
+					onOverrideAction={onHiddenGroupsAction}
+					onDeleteGroups={onDeleteGroups(OverrideType.HIDDEN)}
+					overrides={state.hidden}
+					onEditGroup={onSetEditGroup(OverrideType.HIDDEN)}
+					highlightedKey={getHighlightedKeyByType(OverrideType.HIDDEN)}
+					setHighlightedKey={onSetHighlightedKey(OverrideType.HIDDEN)}
+				>
+					<GroupsAccordion
+						title={formatMessage({ id: 'ticketCard.groups.hidden', defaultMessage: 'Hidden Groups' })}
+					/>
+				</TicketGroupsContextComponent>
+			)}
 			<Popper
 				open={editingOverride.editing}
 				style={{ /* style is required to override the default positioning style Popper gets */
@@ -266,12 +337,13 @@ export const TicketGroups = ({ value, onChange, onBlur, isDirty }: TicketGroupsP
 				}}
 				onClick={(e) => e.stopPropagation()}
 			>
-				<GroupSettingsForm
+				<TicketGroupForm
 					value={editingOverride.override}
 					onSubmit={onSubmit}
 					onCancel={cancelEdition}
 					prefixes={getPossiblePrefixes(state[editingOverride.type])}
-					isColored={editingOverride.type === OverrideType.COLORED}
+					isColored={editingOverride.type === OverrideType.COLORED || editingOverride.type === OverrideType.SELECTED}
+					disableOpacity={editingOverride.type === OverrideType.SELECTED}
 				/>
 			</Popper>
 		</Container>

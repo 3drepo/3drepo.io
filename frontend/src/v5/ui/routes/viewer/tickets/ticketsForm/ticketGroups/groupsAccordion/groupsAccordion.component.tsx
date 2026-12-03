@@ -15,57 +15,38 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { useContext, useEffect } from 'react';
+import { useContext } from 'react';
 import { FormattedMessage } from 'react-intl';
 import { EmptyListMessage } from '@controls/dashedContainer/emptyListMessage/emptyListMessage.styles';
-import { TemplatesPermissionsHooksSelectors, TicketsCardHooksSelectors } from '@/v5/services/selectorsHooks';
-import AddCircleIcon from '@assets/icons/outlined/add_circle-outlined.svg';
+import { OverrideType } from '@/v5/store/tickets/tickets.types';
 import ColoredGroupsIcon from '@assets/icons/outlined/boxes-outlined.svg';
 import HiddenGroupsIcon from '@assets/icons/outlined/boxes_disabled-outlined.svg';
-import { Accordion, NumberContainer, TitleContainer, Checkbox, NewGroupButton } from './groupsAccordion.styles';
+import { Accordion, NumberContainer, TitleContainer } from './groupsAccordion.styles';
 import { Groups } from '../groups/groups.component';
+import { GroupOverrideAction } from '../groupOverrideAction/groupOverrideAction.component';
 import { TicketGroupsContext } from '../ticketGroupsContext';
-import { GroupState, getCollectionCheckboxState } from '../ticketGroupsContext.helper';
-import { TicketContext } from '../../../ticket.context';
+import { TicketGroupsColouredContext } from '../ticketGroupsColouredContext';
+import { getCollectionCheckboxState } from '../ticketGroupsContext.helper';
 
 type GroupsAccordionProps = { title: any };
 export const GroupsAccordion = ({ title }: GroupsAccordionProps) => {
 	const {
-		getCollectionState,
-		setCollectionIsChecked,
-		indexedOverrides,
-		editGroup,
+		overrides,
 		groupType,
-		highlightedIndex,
-		clearHighlightedIndex,
+		onOverrideAction,
 	} = useContext(TicketGroupsContext);
-	const templateId = TicketsCardHooksSelectors.selectSelectedTemplateId();
-	const { containerOrFederation } = useContext(TicketContext);
-	const readOnly = !TemplatesPermissionsHooksSelectors.selectHasDefaultEditPermissionForTemplate(containerOrFederation, templateId);
+	const { getCollectionState } = useContext(TicketGroupsColouredContext);
 	
-	const hasClearedOverrides = TicketsCardHooksSelectors.selectTicketHasClearedOverrides();
-	const indexes = indexedOverrides.map(({ index }) => index);
-	const overridesCount = indexedOverrides.length;
-	const state = getCollectionState(indexes);
-	const isColored = groupType === 'colored';
+	// const hasClearedOverrides = TicketsCardHooksSelectors.selectTicketHasClearedOverrides();
+	const keys = overrides.map(({ key }) => key);
+	const overridesCount = overrides.length;
+	const state = getCollectionState(keys);
+	const isColored = groupType === OverrideType.COLORED;
 
-	const toggleCheckbox = (e) => {
+	const onOverrideClick = (e) => {
 		e.stopPropagation();
-		setCollectionIsChecked(indexes, state !== GroupState.CHECKED);
+		onOverrideAction(keys);
 	};
-
-	const addNewGroup = (e) => {
-		e.stopPropagation();
-		editGroup(overridesCount); // Set the edit mode with a new index
-	};
-
-	useEffect(() => {
-		if (!isColored || !hasClearedOverrides) return;
-		setCollectionIsChecked(indexes, false);
-		if (highlightedIndex >= 0) {
-			clearHighlightedIndex();
-		}
-	}, [hasClearedOverrides]);
 
 	return (
 		<Accordion
@@ -74,14 +55,14 @@ export const GroupsAccordion = ({ title }: GroupsAccordionProps) => {
 				<TitleContainer>
 					{title}
 					<NumberContainer>{overridesCount}</NumberContainer>
-					<Checkbox {...getCollectionCheckboxState(state)} onClick={toggleCheckbox} />
+					<GroupOverrideAction {...getCollectionCheckboxState(state)} onClick={onOverrideClick} />
 				</TitleContainer>
 			)}
 			$overridesCount={overridesCount}
 			$isHiddenGroups={!isColored}
 		>
 			{overridesCount ? (
-				<Groups indexedOverrides={indexedOverrides} />
+				<Groups overrides={overrides} />
 			) : (
 				<EmptyListMessage>
 					<FormattedMessage
@@ -89,14 +70,6 @@ export const GroupsAccordion = ({ title }: GroupsAccordionProps) => {
 						defaultMessage="No Groups"
 					/>
 				</EmptyListMessage>
-			)}
-			{!readOnly && (
-				<NewGroupButton startIcon={<AddCircleIcon />} onClick={addNewGroup}>
-					<FormattedMessage
-						id="ticketCard.groups.addGroup"
-						defaultMessage="Add group"
-					/>
-				</NewGroupButton>
 			)}
 		</Accordion>
 	);

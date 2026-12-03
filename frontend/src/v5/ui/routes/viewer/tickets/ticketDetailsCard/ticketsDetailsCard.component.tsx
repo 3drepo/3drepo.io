@@ -18,7 +18,7 @@
 import { ArrowBack, CardContainer } from '@components/viewer/cards/card.styles';
 import { useContext, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
-import { DialogsHooksSelectors, TicketsCardHooksSelectors, TicketsHooksSelectors } from '@/v5/services/selectorsHooks';
+import { DialogsHooksSelectors, TemplatesPermissionsHooksSelectors, TicketsCardHooksSelectors, TicketsHooksSelectors } from '@/v5/services/selectorsHooks';
 import { TicketsCardActionsDispatchers, TicketsActionsDispatchers, TicketCommentsActionsDispatchers, DialogsActionsDispatchers } from '@/v5/services/actionsDispatchers';
 import { findEditedGroup, modelIsFederation, sanitizeViewVals, templateAlreadyFetched } from '@/v5/store/tickets/tickets.helpers';
 import { getValidators } from '@/v5/store/tickets/tickets.validators';
@@ -32,6 +32,7 @@ import { InputController } from '@controls/inputs/inputController.component';
 import { TicketsCardViews } from '../tickets.constants';
 import { TicketForm } from '../ticketsForm/ticketForm.component';
 import { BreakableText, ChevronLeft, ChevronRight, ExpandIcon, TicketHistoryIcon } from './ticketDetailsCard.styles';
+import { AddGroupButton } from './addGroupButton/addGroupButton.component';
 import { TicketGroups } from '../ticketsForm/ticketGroups/ticketGroups.component';
 import { useSearchParam } from '../../../useSearchParam';
 import { TicketContext, TicketDetailsView } from '../ticket.context';
@@ -189,6 +190,13 @@ export const TicketDetailsCard = () => {
 		setTicketId.current();
 	}, []);
 
+
+	const groupsHandle = useRef(null);
+	const groupsViewpoint = formData.watch(viewProps?.name);
+
+	const readOnlyGroups = !TemplatesPermissionsHooksSelectors.selectHasDefaultEditPermissionForTemplate(containerOrFederation, ticket.type);
+
+
 	if (!ticket) return null;
 
 	return (
@@ -202,12 +210,20 @@ export const TicketDetailsCard = () => {
 								<BreakableText>{ticket.title}</BreakableText>
 								<span>:<FormattedMessage id="ticket.groups.header" defaultMessage="Groups" /></span>
 							</>}
+							actions={readOnlyGroups ? null : (
+								<AddGroupButton
+									newGroupsHandle={groupsHandle}
+									hasHiddenGroups={groupsViewpoint?.state?.hidden?.length > 0}
+									hasShownGroups={groupsViewpoint?.state?.shown?.length > 0}
+								/>
+							)}
 						/>
 						<ExpandableCard ExpandedComponent={null}>
 							<InputController
 								Input={TicketGroups}
 								onBlur={onBlurHandler}
 								name={viewProps.name}
+								newGroupsHandle={groupsHandle}
 							/>
 						</ExpandableCard>
 					</>

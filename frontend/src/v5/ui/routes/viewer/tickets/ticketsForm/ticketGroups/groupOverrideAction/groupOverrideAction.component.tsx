@@ -18,13 +18,37 @@
 import EyeIcon from '@assets/icons/outlined/eye-outlined.svg';
 import EyeDisabledIcon from '@assets/icons/outlined/eye_disabled-outlined.svg';
 import { CheckboxProps } from '@mui/material';
+import { OverrideType } from '@/v5/store/tickets/tickets.types';
 import { useContext } from 'react';
-import { Checkbox, EyeCheckbox, IndeterminateEye } from './groupToggle.styles';
+import { ActionButton, Checkbox, HighlightIcon } from './groupOverrideAction.styles';
 import { TicketGroupsContext } from '../ticketGroupsContext';
 
-export const GroupToggle = (props: CheckboxProps) => {
+
+// The props for checkbox is only used when the group type is COLORED
+export const GroupOverrideAction = (props: CheckboxProps) => {
 	const { groupType } = useContext(TicketGroupsContext);
 
-	if (groupType === 'colored') return (<Checkbox {...props} />);
-	return (<EyeCheckbox icon={<EyeIcon />} checkedIcon={<EyeDisabledIcon />} indeterminateIcon={<IndeterminateEye />} {...props} />);
+	if (groupType === OverrideType.COLORED) return (<Checkbox {...props} />);
+
+	if (groupType === OverrideType.SELECTED) {
+		return (
+			<ActionButton onClick={props.onClick} disabled={props.disabled}>
+				<HighlightIcon />
+			</ActionButton>
+		);
+	}
+	if (groupType === OverrideType.HIDDEN) {
+		return (
+			<ActionButton onClick={props.onClick} disabled={props.disabled}>
+				<EyeDisabledIcon />
+			</ActionButton>
+		);
+	}
+	if (groupType === OverrideType.SHOWN) {
+		return (
+			<ActionButton onClick={props.onClick} disabled={props.disabled}>
+				<EyeIcon />
+			</ActionButton>
+		);
+	}
 };
