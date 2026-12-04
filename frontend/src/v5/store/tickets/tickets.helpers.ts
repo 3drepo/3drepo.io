@@ -34,7 +34,8 @@ import { useContext } from 'react';
 import { TicketContext } from '@/v5/ui/routes/viewer/tickets/ticket.context';
 import { ViewerParams } from '@/v5/ui/routes/routes.constants';
 import { NON_BULK_EDITABLE_COLUMNS } from '@/v5/ui/routes/dashboard/projects/tickets/tabularView/tabularViewTables/ticketsTable/ticketsTableHeaders/ticketsTableHeaders.helpers';
-export { templateAlreadyFetched } from './ticketsTemplates.helpers';
+import { templatePropertiesToTicketProperties } from './ticketsTemplates.helpers';
+export { templateAlreadyFetched, getTemplatePropertiesDefinitions } from './ticketsTemplates.helpers';
 
 
 export const isSequencingProperty = (inputName: string) => [SEQUENCING_START_TIME, SEQUENCING_END_TIME].includes(inputName);
@@ -52,29 +53,6 @@ export const getEditableProperties = (template) => {
 		})),
 	};
 };
-
-const getPropertyDefault = ({ type, default: defaultValue }: PropertyDefinition) => {
-	if (defaultValue != null) return defaultValue;
-	switch (type) {
-		case 'manyOf':
-		case 'tags': return [];
-		case 'boolean': return false;
-		case 'text':
-		case 'longText':
-		case 'oneOf': return '';
-		default: return null;
-	}
-};
-
-const templatePropertiesToTicketProperties = (properties = []) => (
-	properties.reduce(
-		(ticketProperties, prop) => ({
-			...ticketProperties,
-			[prop.name]: prop.default ?? getPropertyDefault(prop),
-		}),
-		{},
-	)
-);
 
 export const getDefaultTicket = (template: ITemplate): EditableTicket => {
 	const properties = templatePropertiesToTicketProperties(template.properties);
@@ -344,14 +322,6 @@ export const extraGroupByProperties = [`properties.${IssueProperties.DUE_DATE}`,
 export const groupByProperties = (definitionsAsArray: PropertyDefinition[]) => definitionsAsArray
 	.filter((definition) => ['manyOf', 'oneOf', 'text', 'tags'].includes(definition.type) || extraGroupByProperties.includes(definition.name))
 	.map((definition) => definition.name);
-
-export const getTemplatePropertiesDefinitions = (template: Partial<ITemplate>): PropertyDefinition[] => {
-	if (!template) return [];
-	return [
-		...(template.properties || []).map((property) => ({ ...property, name: `properties.${property.name}` })),
-		...(template.modules || []).flatMap((module) => (module.properties || []).map((property) => ({ ...property, name: `modules.${module.type || module.name}.${property.name}` }))),
-	];
-};
 
 export const findByName = (propOrModule: (PropertyDefinition | TemplateModule)[], name:string) =>
 	propOrModule?.find((p) => p.name === name);
