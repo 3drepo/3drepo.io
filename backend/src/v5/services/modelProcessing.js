@@ -15,11 +15,10 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-const { UUIDToString, generateUUID, generateUUIDString, stringToUUID } = require('../utils/helper/uuids');
+const { UUIDToString, generateUUID, stringToUUID } = require('../utils/helper/uuids');
 const { access, mkdir, rm, stat, writeFile } = require('fs/promises');
-const { addExternalFileReference, removeFile, storeFile, storeFileStream } = require('./filesManager');
 const { codeExists, templates } = require('../utils/responseCodes');
-const { constants, createReadStream, createWriteStream, readFileSync, readdirSync } = require('fs');
+const { constants, createWriteStream, readFileSync, readdirSync } = require('fs');
 const { listenToQueue, queueMessage } = require('../handler/queue');
 const { modelTypes, processStatuses } = require('../models/modelSettings.constants');
 const { DRAWINGS_HISTORY_COL } = require('../models/revisions.constants');
@@ -33,6 +32,7 @@ const { execFile } = require('child_process');
 const { pipeline } = require('stream/promises');
 const { publish } = require('./eventsManager/eventsManager');
 const { cn_queue: queueConfig } = require('../utils/config');
+const { storeFile } = require('./filesManager');
 const processingLabel = require('../utils/logger').labels.modelProcessing;
 const logger = require('../utils/logger').logWithLabel(processingLabel);
 
@@ -46,8 +46,6 @@ const {
 	shared_storage: sharedDir,
 	clash_queue: clashq,
 } = queueConfig;
-
-const collectionName = (container) => `${container}.history`;
 
 const resolveSharedPath = (filePath) => {
 	if (typeof filePath !== 'string') return undefined;
@@ -207,76 +205,27 @@ ModelProcessing.processDrawingUpload = async (teamspace, project, drawing, revIn
 	}
 };
 
-const sanitizeFileName = (fileName) => fileName.replace(/[ *"/\\[\]:;|=,<>$.]/g, '_');
-
-ModelProcessing.queueModelUpload = async (
-	teamspace,
-	project,
-	container,
-	{ owner, ...revData },
-	{ format: fileFormat, size, originalname, path, readOnly }) => {
-	const format = fileFormat || Path.extname(originalname).toLowerCase();
-	const fileNameSanitised = sanitizeFileName(originalname);
-	const fileId = `${generateUUIDString()}${fileNameSanitised}`;
-	const rev_id = await addRevision(teamspace, project, container, modelTypes.CONTAINER,
-		{ ...revData, author: owner, format, rFile: [fileId] });
-	const stringRevId = UUIDToString(rev_id);
-	const collection = collectionName(container);
-	const pathToRevFolder = Path.join(sharedDir, stringRevId);
-
+ModelProcessing.queueModelUpload = async (teamspace, container, revId, pathToRevFolder, fileJSON) => {
 	try {
-		if (readOnly) {
-			const refInfo = {
-				_id: fileId,
-				name: originalname,
-				rev_id: stringRevId,
-				project,
-				model: container,
-				link: path,
-				size,
-			};
-			await addExternalFileReference(teamspace, `${collection}.ref`, fileId, refInfo);
-		} else {
-			const fileMeta = { name: originalname, rev_id: stringRevId, project, model: container };
-			await storeFileStream(teamspace, collection, fileId, createReadStream(path), fileMeta);
-		}
-
-		const json = {
-			teamspace,
-			container,
-			revId: stringRevId,
-			owner,
-			timezone: revData.timezone,
-			units: revData.units,
-			lod: revData.lod,
-			importAnimations: revData.importAnimations,
-			format,
-			size,
-			fileName: originalname,
-		};
-
 		await mkdir(pathToRevFolder);
 
-		await writeFile(`${pathToRevFolder}.json`, JSON.stringify(json));
+		await writeFile(`${pathToRevFolder}.json`, JSON.stringify(fileJSON));
 
-		const msg = `import ${SHARED_SPACE_TAG}/${stringRevId}.json`;
+		const msg = `import ${SHARED_SPACE_TAG}/${revId}.json`;
 
-		await queueMessage(modelq, stringRevId, msg);
+		await queueMessage(modelq, revId, msg);
 
 		publish(events.QUEUED_TASK_UPDATE, {
 			teamspace,
 			model: container,
 			modelType: modelTypes.CONTAINER,
-			corId: stringRevId,
+			corId: revId,
 			status: processStatuses.QUEUED,
 		});
 	} catch (err) {
 		// Clean up files we created
-		Promise.all([
-			rm(`${pathToRevFolder}.json`),
-			removeFile(teamspace, collection, fileId),
-		]).catch((cleanUpErr) => {
-			logger.logError(`Failed to remove files (clean up on failure : ${cleanUpErr}`);
+		rm(`${pathToRevFolder}.json`).catch((cleanUpErr) => {
+			logger.logError(`Failed to remove file json : ${cleanUpErr}`);
 		});
 
 		if (err?.code && codeExists(err.code)) {

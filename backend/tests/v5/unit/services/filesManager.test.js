@@ -37,18 +37,22 @@ const db = require(`${src}/handler/db`);
 jest.mock('../../../../src/v5/models/fileRefs');
 const FileRefs = require(`${src}/models/fileRefs`);
 
-jest.mock('../../../../src/v5/handler/fs', () => ({
-	getHandler: jest.fn().mockReturnValue({
+jest.mock('../../../../src/v5/handler/fs', () => {
+	const { FileStorageTypes: types } = jest.requireActual('../../../../src/v5/utils/config.constants');
+	const makeHandler = () => ({
 		removeFiles: jest.fn(),
 		getFile: jest.fn(),
 		getFileStream: jest.fn(),
 		storeFile: jest.fn(),
 		storeFileStream: jest.fn(),
-	}),
-}));
+	});
+	const handlers = { [types.FS]: makeHandler(), [types.EXTERNAL_FS]: makeHandler() };
+	return { getHandler: jest.fn((type) => handlers[type]) };
+});
 
 const FSHandler = require(`${src}/handler/fs`);
 const handlerMock = FSHandler.getHandler(FileStorageTypes.FS);
+const externalHandlerMock = FSHandler.getHandler(FileStorageTypes.EXTERNAL_FS);
 
 const { templates } = require(`${src}/utils/responseCodes`);
 
@@ -360,6 +364,50 @@ const testGetFileAsStream = () => {
 			expect(handlerMock.getFileStream).toHaveBeenCalledTimes(1);
 			expect(handlerMock.getFileStream).toHaveBeenCalledWith(fileEntry.link, undefined);
 		});
+
+		test('should stream an external file with its metadata and requested range', async () => {
+			const teamspace = generateRandomString();
+			const collection = generateRandomString();
+			const fileName = generateRandomString();
+			const chunkInfo = { start: 10, end: 49 };
+			const fileEntry = {
+				type: FileStorageTypes.EXTERNAL_FS,
+				link: generateRandomString(),
+				size: 100,
+				mimeType: 'application/pdf',
+				encoding: 'gzip',
+				name: 'external.pdf',
+			};
+			const readStream = new PassThrough();
+			FileRefs.getRefEntry.mockResolvedValueOnce(fileEntry);
+			externalHandlerMock.getFileStream.mockResolvedValueOnce(readStream);
+
+			await expect(FilesManager.getFileAsStream(teamspace, collection, fileName, chunkInfo))
+				.resolves.toStrictEqual({
+					readStream,
+					size: fileEntry.size,
+					mimeType: fileEntry.mimeType,
+					encoding: fileEntry.encoding,
+					filename: fileEntry.name,
+				});
+
+			expect(FileRefs.getRefEntry).toHaveBeenCalledWith(teamspace, collection, fileName);
+			expect(externalHandlerMock.getFileStream).toHaveBeenCalledTimes(1);
+			expect(externalHandlerMock.getFileStream).toHaveBeenCalledWith(fileEntry.link, chunkInfo);
+			expect(handlerMock.getFileStream).not.toHaveBeenCalled();
+		});
+
+		test('should propagate errors reading an external file', async () => {
+			const fileEntry = { type: FileStorageTypes.EXTERNAL_FS, link: generateRandomString() };
+			const error = new Error('external file unavailable');
+			FileRefs.getRefEntry.mockResolvedValueOnce(fileEntry);
+			externalHandlerMock.getFileStream.mockRejectedValueOnce(error);
+
+			await expect(FilesManager.getFileAsStream(
+				generateRandomString(), generateRandomString(), generateRandomString(),
+			)).rejects.toBe(error);
+			expect(handlerMock.getFileStream).not.toHaveBeenCalled();
+		});
 	});
 };
 
@@ -400,6 +448,20 @@ const testGetFileWithMetaAsStream = () => {
 
 			expect(handlerMock.getFileStream).toHaveBeenCalledTimes(1);
 			expect(handlerMock.getFileStream).toHaveBeenCalledWith(fileEntry.link, undefined);
+		});
+
+		test('should stream an external file found by metadata with the default mime type', async () => {
+			const fileEntry = { size: 100, type: FileStorageTypes.EXTERNAL_FS, link: generateRandomString() };
+			const readStream = new PassThrough();
+			FileRefs.getRefEntryByQuery.mockResolvedValueOnce(fileEntry);
+			externalHandlerMock.getFileStream.mockResolvedValueOnce(readStream);
+
+			await expect(FilesManager.getFileWithMetaAsStream(teamspace, collection, fileName, meta))
+				.resolves.toEqual({ readStream, size: fileEntry.size, mimeType: DEFAULT_MIME_TYPE });
+
+			expect(FileRefs.getRefEntryByQuery).toHaveBeenCalledWith(teamspace, collection, { ...meta, _id: fileName });
+			expect(externalHandlerMock.getFileStream).toHaveBeenCalledWith(fileEntry.link, undefined);
+			expect(handlerMock.getFileStream).not.toHaveBeenCalled();
 		});
 	});
 };
@@ -678,6 +740,79 @@ const testRemoveFilesWithMeta = () => {
 			expect(FileRefs.removeRefsByQuery).toHaveBeenCalledTimes(1);
 			expect(FileRefs.removeRefsByQuery).toHaveBeenCalledWith(teamspace, collection, meta);
 		});
+
+		test('should remove references without deleting externally managed files', async () => {
+			const localLink = generateRandomString();
+			const externalLink = generateRandomString();
+			FileRefs.getRefsByQuery.mockResolvedValueOnce([
+				{ type: FileStorageTypes.FS, link: localLink },
+				{ type: FileStorageTypes.EXTERNAL_FS, link: externalLink },
+			]);
+
+			await FilesManager.removeFilesWithMeta(teamspace, collection, meta);
+
+			expect(handlerMock.removeFiles).toHaveBeenCalledWith([localLink]);
+			expect(externalHandlerMock.removeFiles).not.toHaveBeenCalled();
+			expect(FileRefs.removeRefsByQuery).toHaveBeenCalledWith(teamspace, collection, meta);
+		});
+
+		test('should preserve references when removeRefs is false', async () => {
+			const link = generateRandomString();
+			FileRefs.getRefsByQuery.mockResolvedValueOnce([{ type: FileStorageTypes.FS, link }]);
+
+			await FilesManager.removeFilesWithMeta(teamspace, collection, meta, false);
+
+			expect(handlerMock.removeFiles).toHaveBeenCalledWith([link]);
+			expect(FileRefs.removeRefsByQuery).not.toHaveBeenCalled();
+		});
+	});
+};
+
+const testRemoveFiles = () => {
+	describe('Remove files', () => {
+		test.each([
+			['explicitly', [true]],
+			['by default', []],
+		])('should remove files and their references when removeRefs is true %s', async (description, options) => {
+			const teamspace = generateRandomString();
+			const collection = generateRandomString();
+			const ids = [generateRandomString(), generateRandomString()];
+			const links = [generateRandomString(), generateRandomString()];
+			const query = { _id: { $in: ids } };
+			FileRefs.getRefsByQuery.mockResolvedValueOnce(links.map((link) => ({ type: FileStorageTypes.FS, link })));
+
+			await expect(FilesManager.removeFiles(teamspace, collection, ids, ...options)).resolves.toBeUndefined();
+
+			expect(FileRefs.getRefsByQuery).toHaveBeenCalledTimes(1);
+			expect(FileRefs.getRefsByQuery).toHaveBeenCalledWith(teamspace, collection, query);
+			expect(handlerMock.removeFiles).toHaveBeenCalledTimes(1);
+			expect(handlerMock.removeFiles).toHaveBeenCalledWith(links);
+			expect(FileRefs.removeRefsByQuery).toHaveBeenCalledTimes(1);
+			expect(FileRefs.removeRefsByQuery).toHaveBeenCalledWith(teamspace, collection, query);
+		});
+	});
+};
+
+const testRemoveFile = () => {
+	describe('Remove file', () => {
+		test.each([true, false])('should respect removeRefs=%s', async (removeRefs) => {
+			const teamspace = generateRandomString();
+			const collection = generateRandomString();
+			const id = generateRandomString();
+			const link = generateRandomString();
+			const query = { _id: { $in: [id] } };
+			FileRefs.getRefsByQuery.mockResolvedValueOnce([{ type: FileStorageTypes.FS, link }]);
+
+			await FilesManager.removeFile(teamspace, collection, id, removeRefs);
+
+			expect(FileRefs.getRefsByQuery).toHaveBeenCalledWith(teamspace, collection, query);
+			expect(handlerMock.removeFiles).toHaveBeenCalledWith([link]);
+			if (removeRefs) {
+				expect(FileRefs.removeRefsByQuery).toHaveBeenCalledWith(teamspace, collection, query);
+			} else {
+				expect(FileRefs.removeRefsByQuery).not.toHaveBeenCalled();
+			}
+		});
 	});
 };
 
@@ -722,6 +857,8 @@ const testGetMD5FileHash = () => {
 
 describe(determineTestGroup(__filename), () => {
 	testRemoveFilesWithMeta();
+	testRemoveFiles();
+	testRemoveFile();
 	testRemoveAllFilesFromModel();
 	testRemoveAllFilesFromTeamspace();
 	testGetFile();

@@ -16,7 +16,7 @@
  */
 
 const { determineTestGroup } = require('../../helper/utils');
-const { src, objModel } = require('../../helper/path');
+const { src } = require('../../helper/path');
 const {
 	generateUUIDString,
 	generateRandomString,
@@ -54,7 +54,7 @@ jest.mock('fs/promises', () => {
 	};
 });
 
-const { access, stat, rm, mkdir, writeFile } = require('fs/promises');
+const { access, stat, rm, mkdir, readFile, writeFile } = require('fs/promises');
 
 const { modelTypes, processStatuses } = require(`${src}/models/modelSettings.constants`);
 
@@ -90,93 +90,68 @@ const testQueueModelUpload = () => {
 
 		afterEach(async () => {
 			if (revId) {
-				await cleanupModelImportFiles(UUIDToString(revId));
+				await cleanupModelImportFiles(revId);
 				revId = undefined;
 			}
 		});
 
-		test('Should store the file and put a message on the queue', async () => {
+		test('Should create the import files and put a message on the queue', async () => {
 			const teamspace = generateRandomString();
-			const project = generateUUID();
 			const container = generateRandomString();
-			const owner = generateRandomString();
-			const revInfo = {
-				owner,
-				tag: generateRandomString(),
+			revId = generateUUIDString();
+			const pathToRevFolder = path.join(config.cn_queue.shared_storage, revId);
+			const fileJSON = {
+				teamspace,
+				container,
+				revId,
+				owner: generateRandomString(),
 				timezone: generateRandomString(),
 				units: generateRandomString(),
 				lod: generateRandomString(),
 				importAnimations: true,
-			};
-			const file = { originalname: `${generateRandomString()}.OBJ`, path: objModel, size: 1024 };
-			revId = generateUUID();
-
-			Revisions.addRevision.mockResolvedValueOnce(revId);
-
-			await ModelProcessing.queueModelUpload(teamspace, project, container, revInfo, file, file.readOnly);
-
-			expect(Revisions.addRevision).toHaveBeenCalledTimes(1);
-			expect(Revisions.addRevision).toHaveBeenCalledWith(teamspace, project, container, modelTypes.CONTAINER, {
-				tag: revInfo.tag,
-				timezone: revInfo.timezone,
-				units: revInfo.units,
-				lod: revInfo.lod,
-				importAnimations: revInfo.importAnimations,
-				author: owner,
 				format: '.obj',
-				rFile: [expect.any(String)],
-			});
+				size: 1024,
+				fileName: `${generateRandomString()}.OBJ`,
+			};
 
-			const fileId = FilesManager.storeFileStream.mock.calls[0][2];
-			expect(Revisions.addRevision.mock.calls[0][4].rFile).toEqual([UUIDToString(fileId)]);
-			expect(FilesManager.storeFileStream).toHaveBeenCalledTimes(1);
-			expect(FilesManager.storeFileStream).toHaveBeenCalledWith(
-				teamspace,
-				`${container}.history`,
-				fileId,
-				expect.anything(),
-				{ name: file.originalname, rev_id: UUIDToString(revId), project, model: container },
-			);
+			await ModelProcessing.queueModelUpload(teamspace, container, revId, pathToRevFolder, fileJSON);
+
+			expect((await stat(pathToRevFolder)).isDirectory()).toBe(true);
+			expect(JSON.parse(await readFile(`${pathToRevFolder}.json`, 'utf8'))).toEqual(fileJSON);
 
 			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
 			expect(Queue.queueMessage).toHaveBeenCalledWith(
 				config.cn_queue.model_queue,
-				UUIDToString(revId),
-				`import $SHARED_SPACE/${UUIDToString(revId)}.json`,
+				revId,
+				`import $SHARED_SPACE/${revId}.json`,
 			);
 			expect(publishFn).toHaveBeenCalledTimes(1);
 			expect(publishFn).toHaveBeenCalledWith(events.QUEUED_TASK_UPDATE, {
 				teamspace,
 				model: container,
 				modelType: modelTypes.CONTAINER,
-				corId: UUIDToString(revId),
+				corId: revId,
 				status: processStatuses.QUEUED,
 			});
 		});
 
-		test('Should remove the stored file if queueing the import fails', async () => {
+		test.each([
+			['a known queue error', templates.queueConnectionError, templates.queueConnectionError],
+			['an unexpected queue error', new Error('queue failed'), templates.queueInsertionFailed],
+		])('Should clean up the import JSON and propagate %s', async (description, queueError, expectedError) => {
 			const teamspace = generateRandomString();
-			const project = generateUUID();
 			const container = generateRandomString();
-			const revInfo = { owner: generateRandomString() };
-			const file = { originalname: `${generateRandomString()}.obj`, path: objModel, size: 512 };
-			revId = generateUUID();
-
-			Revisions.addRevision.mockResolvedValueOnce(revId);
-			Queue.queueMessage.mockRejectedValueOnce(templates.queueConnectionError);
+			revId = generateUUIDString();
+			const pathToRevFolder = path.join(config.cn_queue.shared_storage, revId);
+			Queue.queueMessage.mockRejectedValueOnce(queueError);
 
 			await expect(ModelProcessing.queueModelUpload(
-				teamspace, project, container, revInfo, file, file.readOnly,
-			))
-				.rejects.toEqual(templates.queueConnectionError);
+				teamspace, container, revId, pathToRevFolder, { teamspace, container, revId },
+			)).rejects.toEqual(expectedError);
 
-			expect(Revisions.addRevision).toHaveBeenCalledTimes(1);
-			expect(FilesManager.storeFileStream).toHaveBeenCalledTimes(1);
-			expect(FilesManager.removeFile).toHaveBeenCalledWith(
-				teamspace,
-				`${container}.history`,
-				FilesManager.storeFileStream.mock.calls[0][2],
-			);
+			expect(rm).toHaveBeenCalledWith(`${pathToRevFolder}.json`);
+			await rm.mock.results[0].value;
+			await expect(access(`${pathToRevFolder}.json`)).rejects.toMatchObject({ code: 'ENOENT' });
 			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
 			expect(publishFn).not.toHaveBeenCalled();
 		});
@@ -185,162 +160,25 @@ const testQueueModelUpload = () => {
 			const cleanupError = new Error('cleanup failed');
 			const logErrorSpy = jest.spyOn(Logger.logger, 'logError').mockImplementation(() => { });
 			const teamspace = generateRandomString();
-			const project = generateUUID();
 			const container = generateRandomString();
-			const file = { originalname: `${generateRandomString()}.obj`, path: objModel, size: 512 };
-			revId = generateUUID();
+			revId = generateUUIDString();
+			const pathToRevFolder = path.join(config.cn_queue.shared_storage, revId);
 
-			Revisions.addRevision.mockResolvedValueOnce(revId);
 			Queue.queueMessage.mockRejectedValueOnce(new Error('queue failed'));
 			rm.mockRejectedValueOnce(cleanupError);
 
 			try {
 				await expect(ModelProcessing.queueModelUpload(
-					teamspace, project, container, { owner: generateRandomString() }, file, file.readOnly,
+					teamspace, container, revId, pathToRevFolder, { teamspace, container, revId },
 				)).rejects.toEqual(templates.queueInsertionFailed);
 
-				expect(rm).toHaveBeenCalledWith(
-					`${config.cn_queue.shared_storage}/${UUIDToString(revId)}.json`,
-				);
+				expect(rm).toHaveBeenCalledWith(`${pathToRevFolder}.json`);
 				expect(logErrorSpy).toHaveBeenCalledWith(
-					`Failed to remove files (clean up on failure : ${cleanupError}`,
+					`Failed to remove file json : ${cleanupError}`,
 					undefined,
 					Logger.labels.modelProcessing,
 				);
-			} finally {
-				logErrorSpy.mockRestore();
-			}
-		});
-		test('Should reference the file and put a message on the queue', async () => {
-			const teamspace = generateRandomString();
-			const project = generateUUID();
-			const container = generateRandomString();
-			const owner = generateRandomString();
-			const revInfo = {
-				owner,
-				tag: generateRandomString(),
-				timezone: generateRandomString(),
-				units: generateRandomString(),
-				lod: generateRandomString(),
-				importAnimations: true,
-			};
-			const file = {
-				originalname: `${generateRandomString()}.ifc`,
-				path: generateRandomString(),
-				format: '.ifc',
-				size: 2048,
-				readOnly: true,
-			};
-			revId = generateUUID();
-
-			Revisions.addRevision.mockResolvedValueOnce(revId);
-
-			await ModelProcessing.queueModelUpload(teamspace, project, container, revInfo, file, file.readOnly);
-
-			expect(Revisions.addRevision).toHaveBeenCalledTimes(1);
-			expect(Revisions.addRevision).toHaveBeenCalledWith(teamspace, project, container, modelTypes.CONTAINER, {
-				tag: revInfo.tag,
-				timezone: revInfo.timezone,
-				units: revInfo.units,
-				lod: revInfo.lod,
-				importAnimations: revInfo.importAnimations,
-				author: owner,
-				format: '.ifc',
-				rFile: [expect.any(String)],
-			});
-
-			const fileId = Revisions.addRevision.mock.calls[0][4].rFile[0];
-			expect(FilesManager.addExternalFileReference).toHaveBeenCalledTimes(1);
-			expect(FilesManager.addExternalFileReference).toHaveBeenCalledWith(
-				teamspace,
-				`${container}.history.ref`,
-				fileId,
-				{
-					_id: fileId,
-					name: file.originalname,
-					rev_id: UUIDToString(revId),
-					project,
-					model: container,
-					link: file.path,
-					size: file.size,
-				},
-			);
-			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
-			expect(Queue.queueMessage).toHaveBeenCalledWith(
-				config.cn_queue.model_queue,
-				UUIDToString(revId),
-				`import $SHARED_SPACE/${UUIDToString(revId)}.json`,
-			);
-			expect(publishFn).toHaveBeenCalledTimes(1);
-			expect(publishFn).toHaveBeenCalledWith(events.QUEUED_TASK_UPDATE, {
-				teamspace,
-				model: container,
-				modelType: modelTypes.CONTAINER,
-				corId: UUIDToString(revId),
-				status: processStatuses.QUEUED,
-			});
-		});
-
-		test('Should fail if queueing the import fails', async () => {
-			const teamspace = generateRandomString();
-			const project = generateUUID();
-			const container = generateRandomString();
-			const revInfo = { owner: generateRandomString() };
-			const file = {
-				originalname: `${generateRandomString()}.ifc`,
-				path: generateRandomString(),
-				format: '.ifc',
-				size: 2048,
-				readOnly: true,
-			};
-			revId = generateUUID();
-
-			Revisions.addRevision.mockResolvedValueOnce(revId);
-			Queue.queueMessage.mockRejectedValueOnce(templates.queueConnectionError);
-
-			await expect(ModelProcessing.queueModelUpload(
-				teamspace, project, container, revInfo, file, file.readOnly,
-			))
-				.rejects.toEqual(templates.queueConnectionError);
-
-			expect(Revisions.addRevision).toHaveBeenCalledTimes(1);
-			expect(FilesManager.addExternalFileReference).toHaveBeenCalledTimes(1);
-			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
-			expect(publishFn).not.toHaveBeenCalled();
-		});
-
-		test('Should log a cleanup error if removing the import file fails', async () => {
-			const cleanupError = new Error('cleanup failed');
-			const logErrorSpy = jest.spyOn(Logger.logger, 'logError').mockImplementation(() => { });
-			const teamspace = generateRandomString();
-			const project = generateUUID();
-			const container = generateRandomString();
-			const file = {
-				originalname: `${generateRandomString()}.ifc`,
-				path: generateRandomString(),
-				format: '.ifc',
-				size: 2048,
-				readOnly: true,
-			};
-			revId = generateUUID();
-
-			Revisions.addRevision.mockResolvedValueOnce(revId);
-			Queue.queueMessage.mockRejectedValueOnce(new Error('queue failed'));
-			rm.mockRejectedValueOnce(cleanupError);
-
-			try {
-				await expect(ModelProcessing.queueModelUpload(
-					teamspace, project, container, { owner: generateRandomString() }, file, file.readOnly,
-				)).rejects.toEqual(templates.queueInsertionFailed);
-
-				expect(rm).toHaveBeenCalledWith(
-					`${config.cn_queue.shared_storage}/${UUIDToString(revId)}.json`,
-				);
-				expect(logErrorSpy).toHaveBeenCalledWith(
-					`Failed to remove files (clean up on failure : ${cleanupError}`,
-					undefined,
-					Logger.labels.modelProcessing,
-				);
+				expect(publishFn).not.toHaveBeenCalled();
 			} finally {
 				logErrorSpy.mockRestore();
 			}
