@@ -49,11 +49,6 @@ export const selectViewProps = createSelector(
 	(ticketCardState) => ticketCardState.viewProps,
 );
 
-export const selectReadOnly = createSelector(
-	selectTicketsCardDomain,
-	(ticketCardState) => ticketCardState.readOnly,
-);
-
 export const selectIsEditingGroups = createSelector(
 	selectTicketsCardDomain,
 	(ticketCardState) => ticketCardState.isEditingGroups,
@@ -92,11 +87,6 @@ export const selectTicketOverridesDict = createSelector(
 export const selectTicketOverrides = createSelector(
 	selectTicketOverridesDict,
 	(overridesDicts) => overridesDicts.overrides,
-);
-
-export const selectTicketTransparencies = createSelector(
-	selectTicketOverridesDict,
-	(overridesDicts) => overridesDicts.transparencies,
 );
 
 export const selectTicketHasClearedOverrides = createSelector(

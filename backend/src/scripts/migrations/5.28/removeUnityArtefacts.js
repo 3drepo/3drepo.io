@@ -1,5 +1,5 @@
 /**
- *  Copyright (C) 2023 3D Repo Ltd
+ *  Copyright (C) 2026 3D Repo Ltd
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -16,40 +16,30 @@
  */
 
 const { v5Path } = require('../../../interop');
+const { getTeamspaceList, getCollectionsEndsWith } = require('../../utils');
 
-const { defaultTemplates } = require(`${v5Path}/models/tickets.templates.constants`);
-
-const clashTemplate = defaultTemplates.find(({ code }) => code === 'CSH');
-
-const { getTeamspaceList } = require('../../utils');
-
-const { getTemplateByCode, getTemplateById, addDefaultTemplates } = require(`${v5Path}/models/tickets.templates`);
-const { templates } = require(`${v5Path}/utils/responseCodes`);
 const { logger } = require(`${v5Path}/utils/logger`);
+const { dropCollection } = require(`${v5Path}/handler/db`);
+const { removeFilesWithMeta } = require(`${v5Path}/services/filesManager`);
+
+const STASH_UNITY3D_REF = '.stash.unity3d';
 
 const processTeamspace = async (teamspace) => {
-	try {
-		await getTemplateById(teamspace, clashTemplate._id);
-	} catch (err) {
-		if (err.code === templates.templateNotFound.code) {
-			// make sure the code isn't currently used
-			const codeUsed = await getTemplateByCode(teamspace, clashTemplate.code).catch(() => false);
-			if (codeUsed) {
-				throw new Error(`[${teamspace}] Template code ${clashTemplate.code} is already in use.`);
-			}
-			await addDefaultTemplates(teamspace);
-		} else {
-			throw err;
-		}
+	const collections = await getCollectionsEndsWith(teamspace, STASH_UNITY3D_REF);
+
+	for (const { name: collection } of collections) {
+		logger.logInfo(`\t- ${collection}`);
+		// eslint-disable-next-line no-await-in-loop
+		await removeFilesWithMeta(teamspace, `${collection}.ref`, {});
+		// eslint-disable-next-line no-await-in-loop
+		await dropCollection(teamspace, collection);
 	}
 };
 
 const run = async () => {
-	if (!clashTemplate) throw new Error('Could not find default clash template!');
-
 	const teamspaces = await getTeamspaceList();
 	for (const teamspace of teamspaces) {
-		logger.logInfo(`-${teamspace}`);
+		logger.logInfo(`- ${teamspace}`);
 		// eslint-disable-next-line no-await-in-loop
 		await processTeamspace(teamspace);
 	}

@@ -1181,30 +1181,6 @@ export class UnityUtil {
 		UnityUtil.toUnity('DiffToolShowBaseModel', undefined, undefined);
 	}
 
-	/**
-	* Compare transparent objects as if they are opaque objects
-	* @category Compare Tool
-	*/
-	public static diffToolRenderTransAsOpaque() {
-		UnityUtil.toUnity('DiffToolRenderTransAsOpaque', undefined, undefined);
-	}
-
-	/**
-	* Ignore semi-transparent objects in diff
-	* @category Compare Tool
-	*/
-	public static diffToolRenderTransAsInvisible() {
-		UnityUtil.toUnity('DiffToolRenderTransAsInvisible', undefined, undefined);
-	}
-
-	/**
-	* Compare transparent objects as of normal
-	* @category Compare Tool
-	*/
-	public static diffToolRenderTransAsDefault() {
-		UnityUtil.toUnity('DiffToolRenderTransAsDefault', undefined, undefined);
-	}
-
 	// The following methods are concerned with the clip tool. There are three
 	// types of method.
 	// - The start/stop methods turn the tool on and off and change the mode.
@@ -2240,7 +2216,7 @@ export class UnityUtil {
 	 * @param revision - ID of revision
 	 */
 	public static offLoadModel(account: string, model: string, revision = 'head') {
-		const ns = `${account}.${model}${revision === 'head' ? '' : `.${revision}`}`;
+		const ns = `${account}.${model}${revision && revision !== 'head' ? `.${revision}` : '' }`;
 		UnityUtil.toUnity('UnloadModel', UnityUtil.LoadingState.MODEL_LOADED, ns);
 	}
 
@@ -3427,6 +3403,21 @@ export class UnityUtil {
 	 */
 	static randomiseDrawOrder() {
 		UnityUtil.toUnity('RandomiseDrawOrder', UnityUtil.LoadingState.MODEL_LOADED);
+	}
+
+	/**
+	 * @hidden
+	 * Overrides the internal clock of the viewer so that each frame takes the
+	 * same amount of simulation time. This will detach the viewer from wall
+	 * clock time so it may appear to run faster or slower. Use this to get
+	 * deterministic behaviour from any feature that uses delta-time for the
+	 * purposes of things like automated tests and offline captures.
+	 * @param fps A specific framerate the viewer will run at. It will behave
+	 * as if the interval of each requestAnimationFrame is exactly 1/fps.
+	 * Setting the fps to 0 will reset it.
+	 */
+	static setCaptureFramerate(fps: number) {
+		UnityUtil.toUnity('SetCaptureFramerate', UnityUtil.LoadingState.VIEWER_READY, fps);
 	}
 
 	/**
