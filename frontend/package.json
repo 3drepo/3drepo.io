@@ -106,7 +106,7 @@
 		"react-popper": "2.3.0",
 		"react-redux": "9.2.0",
 		"react-rnd": "10.5.2",
-		"react-router": "7.18.2",
+		"react-router": "7.18.5",
 		"react-router-dom": "7.18.2",
 		"react-split-pane": "3.2.0",
 		"react-truncate": "2.4.0",
