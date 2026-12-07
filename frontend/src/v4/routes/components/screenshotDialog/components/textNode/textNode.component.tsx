@@ -23,7 +23,6 @@ interface IProps {
 	element: any;
 	isSelected: boolean;
 	handleChange: (props: any) => void;
-	onSelect?: () => void;
 }
 
 const NonDraggableText = forwardRef<any, any>((props, ref) => (
@@ -34,7 +33,7 @@ const DraggableText = forwardRef<any, any>((props, ref) => (
 	<Text ref={ref} {...props} draggable />
 ));
 
-export const TextNode = ({ element, isSelected, handleChange, onSelect }: IProps) => {
+export const TextNode = ({ element, isSelected, handleChange }: IProps) => {
 	const { color, ...elementProps } = element;
 	const shape = useRef<any>(null);
 	const transformer = useRef<any>(null);
@@ -52,23 +51,11 @@ export const TextNode = ({ element, isSelected, handleChange, onSelect }: IProps
 		if (isSelected) {
 			handleBubbling.onMouseDown(event);
 			cursorEvents.onMouseDown(event);
-		} else if (onSelect) {
-			event.cancelBubble = true;
 		}
 	};
 	const handleTouchStart = (event: Konva.KonvaEventObject<TouchEvent>) => {
 		if (isSelected) {
 			handleBubbling.onTouchStart(event);
-		}
-		if (onSelect) {
-			event.cancelBubble = true;
-			onSelect();
-		}
-	};
-	const handleClick = (event: Konva.KonvaEventObject<MouseEvent>) => {
-		if (onSelect) {
-			event.cancelBubble = true;
-			onSelect();
 		}
 	};
 
@@ -98,7 +85,6 @@ export const TextNode = ({ element, isSelected, handleChange, onSelect }: IProps
 				{...(isSelected ? cursorEvents : {})}
 				onMouseDown={handleMouseDown}
 				onTouchStart={handleTouchStart}
-				onClick={handleClick}
 			/>
 			{isSelected && <Transformer ref={transformer} resizeEnabled={false} {...handleBubbling} />}
 		</>

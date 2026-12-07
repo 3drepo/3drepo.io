@@ -282,13 +282,12 @@ const BaseMarkupStage = ({
 				<TextNode
 					key={index}
 					{...commonProps}
-					onSelect={!disabled && mode === MODES.TEXT ? () => beginTextEdit(element) : undefined}
 				/>
 			);
 		}
 
 		return (<Shape key={index} {...commonProps} />);
-	}), [canvasElements, selectedObjectName, updateElement, disabled, mode, beginTextEdit, textDraft?.name]);
+	}), [canvasElements, selectedObjectName, updateElement, textDraft?.name]);
 
 	useEffect(() => {
 		const imageObj = new Image();
