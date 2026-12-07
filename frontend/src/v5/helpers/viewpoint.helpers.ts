@@ -97,7 +97,10 @@ const convertToV5GroupOverride = (group: any, type: OverrideType): GroupOverride
 	if (group.color) {
 		const { color } = group;
 		if (color.length > 3) {
-			override.opacity = color.pop() / 255;
+			override.opacity = color.pop();
+			if (override.opacity === 0) {
+				delete override.opacity;
+			}
 		}
 		override.color = color;
 	}
@@ -112,7 +115,6 @@ const convertToV5GroupOverride = (group: any, type: OverrideType): GroupOverride
 		override.transformation = transformation;
 	}
 
-
 	return override;
 };
 
@@ -121,9 +123,15 @@ export const getViewerState = async () => {
 
 	const state: ViewpointState = { showHidden: !viewpointV4.hideIfc };
 
+	['shown', 'hidden', 'selected', 'colored'].forEach((key) => {
+		if (!state[key]) {
+			state[key] = [];
+		}
+	});
+
 	if (viewpointV4.override_groups?.length) {
 		state.colored = viewpointV4.override_groups.map((group) => convertToV5GroupOverride(group, OverrideType.COLORED));
-	}
+	} 
 
 	if (viewpointV4.highlighted_group) {
 		state.selected = [convertToV5GroupOverride(viewpointV4.highlighted_group, OverrideType.SELECTED)];
