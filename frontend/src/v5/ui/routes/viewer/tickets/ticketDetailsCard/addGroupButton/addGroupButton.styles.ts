@@ -26,7 +26,7 @@ export const AddGroupButtonBase = styled(Button).attrs({
 	color: 'secondary',
 })`
 	height: 30px;
-	margin: 0;
+	margin: 0 0 0 10px;
 `;
 
 export const AddGroupPopover = styled(Popover)`
