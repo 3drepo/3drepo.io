@@ -139,9 +139,9 @@ export const DrawingViewerApryse = forwardRef<DrawingViewerApryseType, DrawingVi
 			//const pdfMousePos = mousePos;
 
 			const rotation = doc.getPageRotation(1);
-			snappingTask.current = documentViewer.current.snapToNearest(1, pdfMousePos.x, pdfMousePos.y, snapModes.current).then((pdfSnapPos) => {
+			snappingTask.current = documentViewer.current.snapToNearest(1, mousePos.x, mousePos.y, snapModes.current).then((pdfSnapPos) => {
 				const results = new SnapResults();
-				const snapPos = doc.getViewerCoordinates(1, pdfSnapPos.x, pdfSnapPos.y);
+				const snapPos = pdfSnapPos;// doc.getViewerCoordinates(1, pdfSnapPos.x, pdfSnapPos.y);
 				//const snapPos = pdfSnapPos;
 
 
