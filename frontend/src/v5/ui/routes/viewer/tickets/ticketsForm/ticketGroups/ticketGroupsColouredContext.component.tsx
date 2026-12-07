@@ -26,7 +26,7 @@ import { TicketGroupsContext, TicketGroupsContextType } from './ticketGroupsCont
 import { TicketGroupsColouredContext, TicketGroupsColouredContextType } from './ticketGroupsColouredContext';
 import { GroupState } from './ticketGroupsContext.helper';
 
-type ColouredGroupsContextComponentProps = {
+type TicketGroupsColouredContextComponentProps = {
 	overrides: GroupOverride[],
 	children: any,
 	hasClearedOverrides: boolean,
@@ -38,7 +38,7 @@ type ColouredGroupsContextComponentProps = {
 
 const getGroupKey = ({ group, key }: GroupOverride): string => (isString(group) ? group : group._id) || key || '';
 
-export const ColouredGroupsContextComponent = ({
+export const TicketGroupsColouredContextComponent = ({
 	children,
 	overrides,
 	hasClearedOverrides,
@@ -46,7 +46,7 @@ export const ColouredGroupsContextComponent = ({
 	setHighlightedKey,
 	onDeleteGroups,
 	onEditGroup,
-}: ColouredGroupsContextComponentProps) => {
+}: TicketGroupsColouredContextComponentProps) => {
 	const dispatch = useDispatch();
 	const keys = overrides.map(getGroupKey).filter(Boolean);
 	const previousKeys = useRef(new Set(keys));
