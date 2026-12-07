@@ -15,25 +15,25 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WindowEventListener } from '@/v4/helpers/windowEventListener';
 import { Layer } from 'react-konva';
-import { ceil } from 'lodash';
+import { ceil, isEqual } from 'lodash';
 
 import { IFontSize, IShapeType, IMode, IStrokeWidth, ICalloutType } from '@components/shared/modalsDispatcher/templates/imagesModal/imageMarkup/imageMarkup.types';
 import { useDispatch, useSelector } from 'react-redux';
 import { CanvasHistoryActions, selectCanvasElements } from '@/v4/modules/canvasHistory';
-import { selectPathname } from '@/v4/modules/router/router.selectors';
 import { withViewer } from '@/v4/services/viewer/viewer';
 import { COLOR } from '@/v4/styles';
 import { downloadAuthUrl } from '@/v5/helpers/download.helper';
-import { ROUTES } from '../../../../constants/routes';
 import { renderWhenTrue } from '../../../../helpers/rendering';
 import { DrawingAction } from '../components/drawingAction/drawingAction.component';
 import { Erasing } from '../components/drawingAction/erasingAction/erasingAction.component';
 import { Shape } from '../components/shape/shape.component';
 import { SHAPE_TYPES } from '../components/shape/shape.constants';
 import { TextNode } from '../components/textNode/textNode.component';
+import { MarkupTextDraft, MarkupTextEditor } from '../components/editableText/markupTextEditor.component';
+import { MarkupTextTransformer, TEXT_EDITOR_TRANSFORMER_NAME } from '../components/editableText/markupTextTransformer.component';
 import { TypingHandler } from '../components/drawingAction/typingAction/typingHandler.component';
 import { Indicator } from '../components/drawingAction/indicator/indicator.component';
 import { getNewDrawnLine, getNewShape, getNewText, ELEMENT_TYPES, MODES } from './markupStage.helpers';
@@ -79,11 +79,9 @@ const BaseMarkupStage = ({
 	onSelectedObjectNameChange: onSelectedObjectNameChange2,
 	onModeChange,
 	onCursorChange,
-	viewer,
 }: IProps) => {
 	const dispatch = useDispatch();
 	const canvasElements = useSelector(selectCanvasElements);
-	const pathname = useSelector(selectPathname);
 
 	const imageLayerRef = useRef<any>(null);
 	const layerRef = useRef<any>(null);
@@ -91,6 +89,10 @@ const BaseMarkupStage = ({
 	const stageRef = useRef<any>(null);
 	const lastImageCanvasWidthRef = useRef<any>(null);
 	const previousModeRef = useRef<IMode>(mode);
+	const [textDraft, setTextDraft] = useState<MarkupTextDraft>(null);
+	const textDraftRef = useRef<MarkupTextDraft>(null);
+	const textInputRef = useRef<HTMLDivElement>(null);
+	const [textEditorSize, setTextEditorSize] = useState({ width: 40, height: 20 });
 
 	const isErasing = mode === MODES.ERASER;
 	const isDrawingMode = mode === MODES.BRUSH || isErasing;
@@ -107,6 +109,52 @@ const BaseMarkupStage = ({
 	const clearHistory = useCallback(() => dispatch(CanvasHistoryActions.clearHistory()), [dispatch]);
 	const initHistory = useCallback(() => dispatch(CanvasHistoryActions.initHistory()), [dispatch]);
 
+	const setDraft = useCallback((draft: MarkupTextDraft) => {
+		textDraftRef.current = draft;
+		setTextDraft(draft);
+	}, []);
+
+	const commitText = useCallback(() => {
+		const draft = textDraftRef.current;
+		if (!draft) return;
+		const original = canvasElements.find((element) => element.name === draft.name);
+		if (!draft.text.trim()) {
+			if (original) removeElement(draft.name);
+			onSelectedObjectNameChange('');
+		} else if (!original) {
+			addElement(draft);
+		} else if (!isEqual(original, draft)) {
+			updateElement(draft.name, draft);
+		}
+		setDraft(null);
+	}, [canvasElements, addElement, updateElement, removeElement, onSelectedObjectNameChange, setDraft]);
+	const commitTextRef = useRef(commitText);
+	commitTextRef.current = commitText;
+
+	const beginTextEdit = useCallback((element: MarkupTextDraft) => {
+		commitText();
+		setDraft({ ...element });
+		onSelectedObjectNameChange(element.name);
+	}, [commitText, onSelectedObjectNameChange, setDraft]);
+
+	const updateTextDraft = useCallback((changes: Partial<MarkupTextDraft>) => {
+		if (textDraftRef.current) {
+			setDraft({ ...textDraftRef.current, ...changes });
+		}
+	}, [setDraft]);
+
+	const handleTextEditorCommit = useCallback((event?: MouseEvent | TouchEvent) => {
+		const stage = stageRef.current;
+		if (event && stage?.container().contains(event.target)) {
+			const pointer = stage.getPointerPosition();
+			const target = pointer && stage.getIntersection(pointer);
+			if (target?.findAncestor(`.${TEXT_EDITOR_TRANSFORMER_NAME}`, true)) return;
+		}
+		commitText();
+	}, [commitText]);
+
+	const focusTextEditor = useCallback(() => textInputRef.current?.focus(), []);
+
 	const clearCanvas = useCallback(() => {
 		if (!layerRef.current || !drawingLayerRef.current || !stageRef.current) {
 			return;
@@ -119,6 +167,7 @@ const BaseMarkupStage = ({
 		drawingLayerRef.current.clearCache();
 		layerRef.current.destroyChildren();
 		drawingLayerRef.current.destroyChildren();
+		setDraft(null);
 
 		// init before clear - it's on puporse because of library's bug;
 		// the library doesn't clear current state, only past and future
@@ -126,7 +175,7 @@ const BaseMarkupStage = ({
 		initHistory();
 		clearHistory();
 		initHistory();
-	}, [clearHistory, initHistory]);
+	}, [clearHistory, initHistory, setDraft]);
 
 	const getScreenshot = useCallback(async () => {
 		return stageRef.current.toDataURL();
@@ -145,10 +194,16 @@ const BaseMarkupStage = ({
 	}, [onScaleStage]);
 
 	const handleStageMouseDown = useCallback(() => {
+		commitText();
 		if (Boolean(selectedObjectName)) {
 			onSelectedObjectNameChange('');
 		}
-	}, [onSelectedObjectNameChange, selectedObjectName]);
+	}, [commitText, onSelectedObjectNameChange, selectedObjectName]);
+
+	const startText = useCallback((position: { x: number, y: number }) => {
+		const newText = getNewText(color, fontSize, { ...position, y: position.y + 1 }, '');
+		beginTextEdit(newText);
+	}, [beginTextEdit, color, fontSize]);
 
 	const addNewText = useCallback((position, text: string, width?: number, updateState: boolean = true) => {
 		if (!selectedObjectName) {
@@ -213,9 +268,8 @@ const BaseMarkupStage = ({
 		}
 	}, [scaleStage]);
 
-	const handleRefreshDrawingLayer = useCallback(() => drawingLayerRef.current.getLayer().batchDraw(), []);
-
 	const canvasObjects = useMemo(() => canvasElements.map((element, index) => {
+		if (textDraft?.name === element.name) return null;
 		const isSelected = selectedObjectName === element.name;
 		const commonProps = {
 			element,
@@ -224,11 +278,17 @@ const BaseMarkupStage = ({
 		};
 
 		if (element.type === ELEMENT_TYPES.TEXT) {
-			return (<TextNode key={index} {...commonProps} />);
+			return (
+				<TextNode
+					key={index}
+					{...commonProps}
+					onSelect={!disabled && mode === MODES.TEXT ? () => beginTextEdit(element) : undefined}
+				/>
+			);
 		}
 
 		return (<Shape key={index} {...commonProps} />);
-	}), [canvasElements, selectedObjectName, updateElement]);
+	}), [canvasElements, selectedObjectName, updateElement, disabled, mode, beginTextEdit, textDraft?.name]);
 
 	useEffect(() => {
 		const imageObj = new Image();
@@ -261,6 +321,13 @@ const BaseMarkupStage = ({
 
 	useEffect(() => {
 		const  onKeyUp = (e) => {
+			if (e.target instanceof HTMLElement && (e.target.isContentEditable || e.target.closest('[contenteditable="true"]'))) {
+				if (e.key === 'Escape') {
+					commitText();
+					onSelectedObjectNameChange('');
+				}
+				return;
+			}
 			if (selectedObjectName && (e.key === 'Backspace' || e.key === 'Delete')) {
 				removeElement(selectedObjectName);
 				onSelectedObjectNameChange('');
@@ -273,7 +340,13 @@ const BaseMarkupStage = ({
 
 		document.addEventListener('keyup', onKeyUp);
 		return () => document.removeEventListener('keyup', onKeyUp);
-	}, [selectedObjectName]);
+	}, [selectedObjectName, commitText, onSelectedObjectNameChange, removeElement]);
+
+	useEffect(() => {
+		if (textDraft && (selectedObjectName !== textDraft.name || mode !== MODES.TEXT || disabled)) {
+			commitText();
+		}
+	}, [textDraft, selectedObjectName, mode, disabled, commitText]);
 
 	useEffect(() => {
 		if (layerRef.current) {
@@ -340,10 +413,8 @@ const BaseMarkupStage = ({
 			mode={mode}
 			stage={stageRef.current}
 			layer={layerRef.current}
-			color={color}
-			fontSize={fontSize}
-			onRefreshDrawingLayer={handleRefreshDrawingLayer}
-			onAddNewText={addNewText}
+			disabled={disabled}
+			onStartText={startText}
 			selected={selectedObjectName}
 		/>
 	));
@@ -363,12 +434,34 @@ const BaseMarkupStage = ({
 				<Layer ref={imageLayerRef} />
 				<Layer ref={layerRef}>
 					{canvasObjects}
+					{textDraft && (
+						<MarkupTextTransformer
+							element={textDraft}
+							size={textEditorSize}
+							layerOffset={{ x: layerRef.current?.x() || 0, y: layerRef.current?.y() || 0 }}
+							stageSize={sizes}
+							onChange={updateTextDraft}
+							onFinish={focusTextEditor}
+						/>
+					)}
 					{renderErasing(isErasing)}
 				</Layer>
 				<Layer ref={drawingLayerRef} />
 			</Stage>
 			{renderDrawingHandler(stageRef.current)}
 			{renderTypingHandler(stageRef.current)}
+			{textDraft && (
+				<MarkupTextEditor
+					key={textDraft.name}
+					element={textDraft}
+					layerOffset={{ x: layerRef.current?.x() || 0, y: layerRef.current?.y() || 0 }}
+					maxWidth={sizes.width - textDraft.x - (layerRef.current?.x() || 0)}
+					inputRef={textInputRef}
+					onResize={setTextEditorSize}
+					onChange={updateTextDraft}
+					onCommit={handleTextEditorCommit}
+				/>
+			)}
 		</StageContainer>
 	);
 };
