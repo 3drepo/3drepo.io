@@ -28,7 +28,7 @@ import { selectHiddenGeometryVisible } from '@/v4/modules/tree/tree.selectors';
 import { TicketsCardActionsDispatchers, ViewpointsActionsDispatchers } from '@/v5/services/actionsDispatchers';
 import { Loader } from '@/v4/routes/components/loader/loader.component';
 import { TicketsCardHooksSelectors } from '@/v5/services/selectorsHooks';
-import { Container, Popper } from './ticketGroups.styles';
+import { Container, EmptyGroupsMessage, Popper } from './ticketGroups.styles';
 import { GroupsAccordion } from './groupsAccordion/groupsAccordion.component';
 import { TicketGroupsContextComponent } from './ticketGroupsContext.component';
 import { TicketGroupsColouredContextComponent } from './ticketGroupsColouredContext.component';
@@ -266,8 +266,19 @@ export const TicketGroups = ({ value, onChange, onBlur, isDirty, newGroupsHandle
 	}, [isLoading]);
 
 	if (isLoading) return (<Loader />);
+	const hasGroups = [state.colored, state.selected, state.shown, state.hidden]
+		.some((groups) => groups?.length > 0);
+
 	return (
 		<Container onClick={clearHighlightedKey}>
+			{!hasGroups && (
+				<EmptyGroupsMessage>
+					{formatMessage({
+						id: 'ticketCard.groups.empty',
+						defaultMessage: 'No groups.',
+					})}
+				</EmptyGroupsMessage>
+			)}
 			<TicketGroupsColouredContextComponent
 				onDeleteGroups={onDeleteGroups(OverrideType.COLORED)}
 				overrides={state.colored || []}
