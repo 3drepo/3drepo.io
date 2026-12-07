@@ -1,0 +1,118 @@
+/**
+ *  Copyright (C) 2026 3D Repo Ltd
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU Affero General Public License as
+ *  published by the Free Software Foundation, either version 3 of the
+ *  License, or (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU Affero General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Affero General Public License
+ *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+import { useEffect, useRef, useState } from 'react';
+import Konva from 'konva';
+import { Rect, Transformer } from 'react-konva';
+import { cursorStylesEvents, useHandleBubbling } from '../drawnObjects.hooks';
+import { MarkupTextDraft } from './markupTextEditor.component';
+
+export const TEXT_EDITOR_TRANSFORMER_NAME = 'text-editor-transformer';
+
+interface IProps {
+	element: MarkupTextDraft;
+	size: { width: number, height: number };
+	layerOffset: { x: number, y: number };
+	stageSize: { width: number, height: number };
+	onChange: (changes: Partial<MarkupTextDraft>) => void;
+	onFinish: () => void;
+}
+
+export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, onChange, onFinish }: IProps) => {
+	const rect = useRef<Konva.Rect>(null);
+	const transformer = useRef<Konva.Transformer>(null);
+	const handleBubbling = useHandleBubbling(true);
+	const [transforming, setTransforming] = useState(false);
+	const cursorEvents = cursorStylesEvents();
+	const radians = (element.rotation || 0) * Math.PI / 180;
+	const width = size.width * (element.scaleX ?? 1);
+	const height = size.height * (element.scaleY ?? 1);
+	const anchorIsVisible = (anchorY: number) => {
+		const x = element.x + layerOffset.x + Math.cos(radians) * width / 2 - Math.sin(radians) * anchorY;
+		const y = element.y + layerOffset.y + Math.sin(radians) * width / 2 + Math.cos(radians) * anchorY;
+		return x >= 5 && x <= stageSize.width - 5 && y >= 5 && y <= stageSize.height - 5;
+	};
+	const useBottomAnchor = !anchorIsVisible(-56) && anchorIsVisible(height + 56);
+	const [rotateBelow, setRotateBelow] = useState(useBottomAnchor);
+
+	useEffect(() => {
+		transformer.current.nodes([rect.current]);
+		transformer.current.getLayer().batchDraw();
+	}, []);
+
+	useEffect(() => {
+		if (!transforming) setRotateBelow(useBottomAnchor);
+	}, [useBottomAnchor, transforming]);
+
+	const oppositeCorner = (rotation: number, scaledWidth: number, scaledHeight: number) => {
+		const angle = rotation * Math.PI / 180;
+		return {
+			x: scaledWidth * Math.cos(angle) - scaledHeight * Math.sin(angle),
+			y: scaledWidth * Math.sin(angle) + scaledHeight * Math.cos(angle),
+		};
+	};
+	// Flip the proxy rectangle so the rotation handle stays inside the stage near its top edge.
+	const offset = rotateBelow
+		? oppositeCorner(element.rotation || 0, size.width * (element.scaleX ?? 1), size.height * (element.scaleY ?? 1))
+		: { x: 0, y: 0 };
+	const syncTransform = () => {
+		const node = rect.current;
+		const rotation = node.rotation() - (rotateBelow ? 180 : 0);
+		const nodeOffset = rotateBelow
+			? oppositeCorner(rotation, node.width() * node.scaleX(), node.height() * node.scaleY())
+			: { x: 0, y: 0 };
+		onChange({ x: node.x() - nodeOffset.x, y: node.y() - nodeOffset.y, rotation });
+	};
+	const finishTransform = () => {
+		syncTransform();
+		setTransforming(false);
+		onFinish();
+	};
+
+	return (
+		<>
+			<Rect
+				ref={rect}
+				x={element.x + offset.x}
+				y={element.y + offset.y}
+				width={size.width}
+				height={size.height}
+				scaleX={element.scaleX}
+				scaleY={element.scaleY}
+				rotation={(element.rotation || 0) + (rotateBelow ? 180 : 0)}
+				fill="transparent"
+				draggable
+				onDragStart={() => setTransforming(true)}
+				onDragMove={syncTransform}
+				onDragEnd={finishTransform}
+				onTransformStart={() => setTransforming(true)}
+				onTransform={syncTransform}
+				onTransformEnd={finishTransform}
+				{...cursorEvents}
+			/>
+			<Transformer
+				ref={transformer}
+				name={TEXT_EDITOR_TRANSFORMER_NAME}
+				resizeEnabled={false}
+				shouldOverdrawWholeArea
+				padding={6}
+				{...handleBubbling}
+				onMouseUp={onFinish}
+				onTouchEnd={onFinish}
+			/>
+		</>
+	);
+};
