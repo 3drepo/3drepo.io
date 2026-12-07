@@ -1,6 +1,6 @@
 {
 	"name": "3drepo.io-frontend",
-	"version": "5.26.8",
+	"version": "5.26.9",
 	"description": "The frontend for 3drepo.io",
 	"engines": {
 		"node": "24.x.x"
@@ -65,7 +65,7 @@
 		"copy-to-clipboard": "3.2.0",
 		"countries-and-timezones": "3.3.0",
 		"dayjs": "1.11.13",
-		"dompurify": "3.4.17",
+		"dompurify": "3.5.0",
 		"eventemitter3": "3.1.0",
 		"faker": "5.5.3",
 		"file-dialog": "0.0.7",
@@ -207,8 +207,8 @@
 		"react-dom": "19.3.0",
 		"@types/react": "19.3.0",
 		"@types/react-dom": "19.3.0",
-		"ws": "8.21.3",
-		"cross-spawn": "7.1.0",
+		"ws": "8.23.0",
+		"cross-spawn": "7.1.1",
 		"js-yaml": "3.15.2",
 		"postcss-selector-parser": "7.1.6",
 		"stylelint/**/postcss-selector-parser": "6.1.5",
