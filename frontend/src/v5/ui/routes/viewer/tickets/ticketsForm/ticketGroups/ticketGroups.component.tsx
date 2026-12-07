@@ -31,7 +31,7 @@ import { TicketsCardHooksSelectors } from '@/v5/services/selectorsHooks';
 import { Container, Popper } from './ticketGroups.styles';
 import { GroupsAccordion } from './groupsAccordion/groupsAccordion.component';
 import { TicketGroupsContextComponent } from './ticketGroupsContext.component';
-import { ColouredGroupsContextComponent } from './colouredGroupsContext.component';
+import { TicketGroupsColouredContextComponent } from './ticketGroupsColouredContext.component';
 import { TicketGroupForm } from './groups/groupActionMenu/ticketGroupForm/ticketGroupForm.component';
 import { Viewer as ViewerService } from '@/v4/services/viewer/viewer';
 import { VIEWER_EVENTS } from '@/v4/constants/viewer';
@@ -268,7 +268,7 @@ export const TicketGroups = ({ value, onChange, onBlur, isDirty, newGroupsHandle
 	if (isLoading) return (<Loader />);
 	return (
 		<Container onClick={clearHighlightedKey}>
-			<ColouredGroupsContextComponent
+			<TicketGroupsColouredContextComponent
 				onDeleteGroups={onDeleteGroups(OverrideType.COLORED)}
 				overrides={state.colored || []}
 				onEditGroup={onSetEditGroup(OverrideType.COLORED)}
@@ -281,7 +281,7 @@ export const TicketGroups = ({ value, onChange, onBlur, isDirty, newGroupsHandle
 						title={formatMessage({ id: 'ticketCard.groups.coloured', defaultMessage: 'Coloured Groups' })}
 					/>
 				)}
-			</ColouredGroupsContextComponent>
+			</TicketGroupsColouredContextComponent>
 			{state.selected?.length > 0 && (
 				<TicketGroupsContextComponent
 					groupType={OverrideType.SELECTED}
