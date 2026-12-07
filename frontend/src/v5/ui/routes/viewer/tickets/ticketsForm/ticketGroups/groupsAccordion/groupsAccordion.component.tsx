@@ -16,8 +16,6 @@
  */
 
 import { useContext } from 'react';
-import { FormattedMessage } from 'react-intl';
-import { EmptyListMessage } from '@controls/dashedContainer/emptyListMessage/emptyListMessage.styles';
 import { OverrideType } from '@/v5/store/tickets/tickets.types';
 import ColoredGroupsIcon from '@assets/icons/outlined/boxes-outlined.svg';
 import HiddenGroupsIcon from '@assets/icons/outlined/boxes_disabled-outlined.svg';
@@ -61,16 +59,7 @@ export const GroupsAccordion = ({ title }: GroupsAccordionProps) => {
 			$overridesCount={overridesCount}
 			$isHiddenGroups={!isColored}
 		>
-			{overridesCount ? (
-				<Groups overrides={overrides} />
-			) : (
-				<EmptyListMessage>
-					<FormattedMessage
-						id="ticketCard.groupsList.empty"
-						defaultMessage="No Groups"
-					/>
-				</EmptyListMessage>
-			)}
+			<Groups overrides={overrides} />
 		</Accordion>
 	);
 };
