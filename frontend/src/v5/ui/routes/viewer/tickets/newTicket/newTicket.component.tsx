@@ -41,6 +41,7 @@ import { CardContent } from '../ticketsForm/ticketsForm.styles';
 import { TicketsCardViews } from '../tickets.constants';
 import { CardHeader } from '@components/viewer/cards/cardHeader.component';
 import { AddGroupButton } from '../ticketDetailsCard/addGroupButton/addGroupButton.component';
+import { TicketGroupsTitle } from '../ticketDetailsCard/ticketGroupsTitle.component';
 
 export const NewTicketCard = () => {
 	const { teamspace, project, containerOrFederation } = useParams<ViewerParams>();
@@ -123,6 +124,7 @@ export const NewTicketCard = () => {
 
 	const { detailsView, setDetailViewAndProps, detailsViewProps: viewProps } = useContext(TicketContext);
 	const newGroupsHandle = useRef(null);
+	const groupsViewpoint = formData.watch(viewProps?.name);
 
 	return (
 		<CardContainer>
@@ -132,13 +134,13 @@ export const NewTicketCard = () => {
 						<>
 							<CardHeader
 								icon={<ArrowBack onClick={() => setDetailViewAndProps(TicketDetailsView.Form)} />}
-								title={<FormattedMessage
-									id="viewer.cards.newTicketTitleGroups"
-									defaultMessage="New {template} ticket:Groups"
-									values={{ template: template.name }}
+								title={<TicketGroupsTitle title={template.name} isNew />}
+								actions={<AddGroupButton
+									newGroupsHandle={newGroupsHandle}
+									hasHiddenGroups={groupsViewpoint?.state?.hidden?.length > 0}
+									hasShownGroups={groupsViewpoint?.state?.shown?.length > 0}
 								/>}
-								actions={<AddGroupButton newGroupsHandle={newGroupsHandle} />}
-							/>
+							 />
 							<CardContent>
 								<InputController
 									Input={TicketGroups}
