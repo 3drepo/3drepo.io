@@ -150,19 +150,19 @@ const testValidateNewRevisionData = () => {
 	};
 
 	const commonTests = [['Request with valid data', 'ts', container, standardBody],
-	['Request with unsupported model file', 'ts', container, standardBody, true, false, false, templates.unsupportedFileFormat],
-	['Request with insufficient quota', 'noQuota', container, standardBody, false, false, false, templates.quotaLimitExceeded],
-	['Request with no body', 'ts', container, {}, false, false, false, templates.invalidArguments],
-	['Request with just tag', 'ts', container, { tag: 'dkf_j-d.' }],
-	['Request with tag that is not alphanumeric', 'ts', container, { tag: '1%2%3' }, false, false, false, templates.invalidArguments],
-	['Request with no file', 'ts', container, { tag: 'drflgdf' }, false, true, false, templates.invalidArguments],
-	['Request with an empty file', 'ts', container, { tag: 'drflgdf' }, false, false, true, templates.invalidArguments],
-	['Request with duplicate tag', 'ts', container, { tag: 'duplicate' }, false, false, false, templates.invalidArguments],
-	['Request with invalid tag', 'ts', container, { tag: 'dkf_j-d.|' }, false, false, false, templates.invalidArguments],
-	['Request with invalid timezone', 'ts', container, { tag: 'drflgdf', timezone: 'abc' }, false, false, false, templates.invalidArguments],
-	['Request with invalid type timezone', 'ts', container, { tag: 'drflgdf', timezone: 123 }, false, false, false, templates.invalidArguments],
-	['Request with null timezone', 'ts', container, { tag: 'drflgdf', timezone: null }, false, false, false, templates.invalidArguments],
-	['Request with container that has queued status', 'ts', queuedStatusContainer, standardBody, false, false, false, templates.invalidArguments]];
+		['Request with unsupported model file', 'ts', container, standardBody, true, false, false, templates.unsupportedFileFormat],
+		['Request with insufficient quota', 'noQuota', container, standardBody, false, false, false, templates.quotaLimitExceeded],
+		['Request with no body', 'ts', container, {}, false, false, false, templates.invalidArguments],
+		['Request with just tag', 'ts', container, { tag: 'dkf_j-d.' }],
+		['Request with tag that is not alphanumeric', 'ts', container, { tag: '1%2%3' }, false, false, false, templates.invalidArguments],
+		['Request with no file', 'ts', container, { tag: 'drflgdf' }, false, true, false, templates.invalidArguments],
+		['Request with an empty file', 'ts', container, { tag: 'drflgdf' }, false, false, true, templates.invalidArguments],
+		['Request with duplicate tag', 'ts', container, { tag: 'duplicate' }, false, false, false, templates.invalidArguments],
+		['Request with invalid tag', 'ts', container, { tag: 'dkf_j-d.|' }, false, false, false, templates.invalidArguments],
+		['Request with invalid timezone', 'ts', container, { tag: 'drflgdf', timezone: 'abc' }, false, false, false, templates.invalidArguments],
+		['Request with invalid type timezone', 'ts', container, { tag: 'drflgdf', timezone: 123 }, false, false, false, templates.invalidArguments],
+		['Request with null timezone', 'ts', container, { tag: 'drflgdf', timezone: null }, false, false, false, templates.invalidArguments],
+		['Request with container that has queued status', 'ts', queuedStatusContainer, standardBody, false, false, false, templates.invalidArguments]];
 
 	[true, false].forEach((internal) => {
 		const extraTests = internal ? [
