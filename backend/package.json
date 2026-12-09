@@ -58,7 +58,7 @@
     "mime-types": "2.1.35",
     "moment": "2.31.0",
     "moment-timezone": "0.6.3",
-    "mongodb": "6.21.0",
+    "mongodb": "7.8.0",
     "multer": "2.5.0",
     "node-device-detector": "2.2.7",
     "nodemailer": "10.1.4",
