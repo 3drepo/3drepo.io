@@ -25,6 +25,7 @@ const {
 } = require('../../../../../../helper/dataGen');
 const ServiceHelper = require('../../../../../../helper/services');
 const { src } = require('../../../../../../helper/path');
+const { times } = require('lodash');
 
 const { modelTypes } = require(`${src}/models/modelSettings.constants`);
 
@@ -161,6 +162,10 @@ const testImportGroups = () => {
 		ServiceHelper.generateLegacyGroup(teamspace, container._id),
 		ServiceHelper.generateLegacyGroup(teamspace, container._id, false, true),
 		ServiceHelper.generateLegacyGroup(teamspace, container._id, true, false),
+		{ ...ServiceHelper.generateLegacyGroup(teamspace, container._id),
+			objects: [{ account: teamspace, model: container, dwg_ids: times(3, generateRandomString) }] },
+		{ ...ServiceHelper.generateLegacyGroup(teamspace, container._id),
+			objects: [{ account: teamspace, model: container, revit_ids: times(3, generateRandomString) }] },
 	];
 
 	const legacyFieldSchema = {
