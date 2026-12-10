@@ -47,11 +47,12 @@ jest.mock('../../../../../../../src/v5/services/filesManager');
 const FilesManager = require(`${src}/services/filesManager`);
 jest.mock('../../../../../../../src/v5/models/fileRefs');
 
-jest.mock('../../../../../../../src/v5/handler/queue');
-const QueueHandler = require(`${src}/handler/queue`);
+jest.mock('../../../../../../../src/v5/services/modelProcessing');
+const ModelProcessing = require(`${src}/services/modelProcessing`);
 
 const { templates } = require(`${src}/utils/responseCodes`);
 const { modelTypes } = require(`${src}/models/modelSettings.constants`);
+const { logger } = require(`${src}/utils/logger`);
 
 const newContainerId = 'newContainerId';
 ModelSettings.addModel.mockImplementation(() => newContainerId);
@@ -138,6 +139,12 @@ const containerSettings = {
 			bouncerValue: 1,
 			timestamp: new Date(),
 		},
+	},
+	container5: {
+		_id: 5,
+		name: 'container 5',
+		type: 'type 2',
+		status: 'ok',
 	},
 };
 
@@ -417,40 +424,190 @@ const testNewRevision = () => {
 	const fileCreated = path.join(modelFolder, 'toRemove.obj');
 	describe('New container revisions', () => {
 		const teamspace = 'teamspace';
-		const model = '123';
-		const data = {};
-		const file = { path: fileCreated, originalname: 'hello.obj' };
-		test('should execute successfully if queueModelUpload returns', async () => {
-			await fs.copyFile(objModel, fileCreated);
-			ModelSettings.getContainerById.mockResolvedValueOnce({ properties: { unit: 'm' } });
-			await expect(Containers.newRevision(teamspace, model, data, file)).resolves.toBe(undefined);
-			await expect(fileExists(fileCreated)).resolves.toBe(false);
-			expect(QueueHandler.queueMessage).toHaveBeenCalledTimes(1);
+		const revisionProject = generateUUIDString();
+		const model = 'container1';
+		const data = { owner: 'testUser' };
+		const file = { path: fileCreated, originalname: 'hello.obj', size: 1024 };
+		const revId = generateUUIDString();
+
+		beforeEach(() => {
+			Revisions.addRevision.mockResolvedValue(revId);
+			FilesManager.storeFileStream.mockResolvedValue();
+			FilesManager.addExternalFileReference.mockResolvedValue();
+			FilesManager.removeFile.mockResolvedValue();
+			ModelProcessing.queueModelUpload.mockResolvedValue();
 		});
 
-		test('should not remove the file if readOnly is set to true', async () => {
+		afterEach(() => {
+			jest.clearAllMocks();
+		});
+
+		afterAll(() => fs.rm(fileCreated, { force: true }));
+
+		test('should store file stream and queue model upload for regular files', async () => {
 			await fs.copyFile(objModel, fileCreated);
-			ModelSettings.getContainerById.mockResolvedValueOnce({ properties: { unit: 'm' } });
-			await expect(Containers.newRevision(teamspace, model, data,
-				{ ...file, readOnly: true })).resolves.toBe(undefined);
+
+			await expect(Containers.newRevision(teamspace, revisionProject, model, data, file))
+				.resolves.toBe(undefined);
+
+			expect(Revisions.addRevision).toHaveBeenCalledTimes(1);
+			expect(Revisions.addRevision).toHaveBeenCalledWith(teamspace, revisionProject, model, modelTypes.CONTAINER,
+				expect.objectContaining({
+					owner: data.owner,
+					units: 'm',
+					format: '.obj',
+					rFile: expect.any(Array),
+				}));
+
+			expect(FilesManager.storeFileStream).toHaveBeenCalledTimes(1);
+			expect(FilesManager.storeFileStream).toHaveBeenCalledWith(
+				teamspace,
+				`${model}.history`,
+				expect.any(String),
+				expect.any(Object),
+				{ name: file.originalname, rev_id: expect.any(String), project: revisionProject, model },
+			);
+
+			expect(ModelProcessing.queueModelUpload).toHaveBeenCalledTimes(1);
+			expect(ModelProcessing.queueModelUpload).toHaveBeenCalledWith(
+				teamspace,
+				model,
+				expect.any(String),
+				expect.any(String),
+				expect.objectContaining({
+					teamspace,
+					container: model,
+					revId: expect.any(String),
+					owner: data.owner,
+					format: '.obj',
+					size: file.size,
+					fileName: file.originalname,
+				}),
+			);
+
+			await expect(fileExists(fileCreated)).resolves.toBe(false);
+		});
+
+		test('should add external file reference and not remove read-only files', async () => {
+			await fs.copyFile(objModel, fileCreated);
+			const readOnlyFile = { ...file, readOnly: true };
+
+			await expect(Containers.newRevision(teamspace, revisionProject, model, data, readOnlyFile))
+				.resolves.toBe(undefined);
+
+			expect(Revisions.addRevision).toHaveBeenCalledTimes(1);
+			expect(FilesManager.addExternalFileReference).toHaveBeenCalledTimes(1);
+			expect(FilesManager.addExternalFileReference).toHaveBeenCalledWith(
+				teamspace,
+				`${model}.history.ref`,
+				expect.any(String),
+				expect.objectContaining({
+					name: file.originalname,
+					rev_id: expect.any(String),
+					project: revisionProject,
+					model,
+					link: file.path,
+					size: file.size,
+				}),
+			);
+
+			expect(FilesManager.storeFileStream).not.toHaveBeenCalled();
+			expect(ModelProcessing.queueModelUpload).toHaveBeenCalledTimes(1);
 			await expect(fileExists(fileCreated)).resolves.toBe(true);
-			expect(QueueHandler.queueMessage).toHaveBeenCalledTimes(1);
 		});
 
-		test('v4 compatibility test', async () => {
+		test('should process file when container has no unit configured', async () => {
 			await fs.copyFile(objModel, fileCreated);
-			ModelSettings.getContainerById.mockResolvedValueOnce({});
-			await expect(Containers.newRevision(teamspace, model, data, file)).resolves.toBe(undefined);
+			const containerWithoutUnit = 'container5';
+
+			await expect(Containers.newRevision(teamspace, revisionProject, containerWithoutUnit, data, file))
+				.resolves.toBe(undefined);
+
+			expect(Revisions.addRevision)
+				.toHaveBeenCalledWith(teamspace, revisionProject, containerWithoutUnit, modelTypes.CONTAINER,
+					expect.objectContaining({
+						units: undefined,
+						format: '.obj',
+					}),
+				);
+
+			expect(ModelProcessing.queueModelUpload).toHaveBeenCalledWith(
+				teamspace,
+				containerWithoutUnit,
+				expect.any(String),
+				expect.any(String),
+				expect.objectContaining({
+					format: '.obj',
+				}),
+			);
+
 			await expect(fileExists(fileCreated)).resolves.toBe(false);
-			expect(QueueHandler.queueMessage).toHaveBeenCalledTimes(1);
 		});
 
-		test('should return whatever error queueModelUpload returns should it fail', async () => {
-			ModelSettings.getContainerById.mockResolvedValueOnce({ properties: { unit: 'm' } });
-			await expect(Containers.newRevision(teamspace, model, data, file))
+		test('should remove uploaded file if model queue insertion fails', async () => {
+			await fs.copyFile(objModel, fileCreated);
+			ModelProcessing.queueModelUpload.mockRejectedValueOnce(templates.queueInsertionFailed);
+
+			await expect(Containers.newRevision(teamspace, revisionProject, model, data, file))
 				.rejects.toEqual(templates.queueInsertionFailed);
+
+			expect(FilesManager.removeFile).toHaveBeenCalledTimes(1);
 			await expect(fileExists(fileCreated)).resolves.toBe(false);
-			expect(QueueHandler.queueMessage).not.toHaveBeenCalled();
+		});
+
+		test.each([
+			['without a code', new Error('queue failure')],
+			['with an unrecognised code', { code: 'UNRECOGNISED_ERROR' }],
+		])('should clean up and resolve for an error %s', async (description, error) => {
+			await fs.copyFile(objModel, fileCreated);
+			ModelProcessing.queueModelUpload.mockRejectedValueOnce(error);
+
+			await expect(Containers.newRevision(teamspace, revisionProject, model, data, file))
+				.resolves.toBeUndefined();
+
+			const [fileId] = Revisions.addRevision.mock.calls[0][4].rFile;
+			expect(FilesManager.removeFile).toHaveBeenCalledTimes(1);
+			expect(FilesManager.removeFile).toHaveBeenCalledWith(teamspace, `${model}.history`, fileId, false);
+			await expect(fileExists(fileCreated)).resolves.toBe(false);
+		});
+
+		test('should log a stored file cleanup failure without masking the queue error', async () => {
+			await fs.copyFile(objModel, fileCreated);
+			const cleanupError = new Error('stored file cleanup failed');
+			ModelProcessing.queueModelUpload.mockRejectedValueOnce(templates.queueInsertionFailed);
+			FilesManager.removeFile.mockRejectedValueOnce(cleanupError);
+			const logErrorSpy = jest.spyOn(logger, 'logError').mockImplementation(() => { });
+
+			try {
+				await expect(Containers.newRevision(teamspace, revisionProject, model, data, file))
+					.rejects.toEqual(templates.queueInsertionFailed);
+
+				const [fileId] = Revisions.addRevision.mock.calls[0][4].rFile;
+				expect(FilesManager.removeFile).toHaveBeenCalledTimes(1);
+				expect(FilesManager.removeFile).toHaveBeenCalledWith(teamspace, `${model}.history`, fileId, false);
+				expect(logErrorSpy).toHaveBeenCalledWith(`Failed to remove file: ${cleanupError}`);
+				await expect(fileExists(fileCreated)).resolves.toBe(false);
+			} finally {
+				logErrorSpy.mockRestore();
+			}
+		});
+
+		test('should log error if deleting the uploaded file fails', async () => {
+			await fs.copyFile(objModel, fileCreated);
+			const error = new Error('delete failed');
+			const removeSpy = jest.spyOn(fs, 'rm').mockRejectedValueOnce(error);
+			const logErrorSpy = jest.spyOn(logger, 'logError').mockImplementation(() => { });
+
+			try {
+				await expect(Containers.newRevision(teamspace, revisionProject, model, data, file))
+					.resolves.toBe(undefined);
+
+				expect(logErrorSpy).toHaveBeenCalledWith('Failed to delete uploaded file: delete failed');
+				expect(ModelProcessing.queueModelUpload).toHaveBeenCalledTimes(1);
+			} finally {
+				removeSpy.mockRestore();
+				logErrorSpy.mockRestore();
+			}
 		});
 	});
 };

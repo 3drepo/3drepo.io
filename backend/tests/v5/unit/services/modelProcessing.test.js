@@ -16,7 +16,7 @@
  */
 
 const { determineTestGroup } = require('../../helper/utils');
-const { src, modelFolder, objModel } = require('../../helper/path');
+const { src } = require('../../helper/path');
 const {
 	generateUUIDString,
 	generateRandomString,
@@ -46,10 +46,15 @@ const { createWriteStream } = require('fs');
 
 jest.mock('fs/promises', () => {
 	const actualFs = jest.requireActual('fs/promises');
-	return { ...actualFs, stat: jest.fn(actualFs.stat), access: jest.fn(actualFs.access) };
+	return {
+		...actualFs,
+		rm: jest.fn(actualFs.rm),
+		stat: jest.fn(actualFs.stat),
+		access: jest.fn(actualFs.access),
+	};
 });
 
-const { access, stat, copyFile, rm, mkdir, writeFile } = require('fs/promises');
+const { access, stat, rm, mkdir, readFile, writeFile } = require('fs/promises');
 
 const { modelTypes, processStatuses } = require(`${src}/models/modelSettings.constants`);
 
@@ -62,6 +67,7 @@ const path = require('path');
 
 const { templates } = require(`${src}/utils/responseCodes`);
 const { UUIDToString } = require(`${src}/utils/helper/uuids`);
+const Logger = require(`${src}/utils/logger`);
 
 const ModelProcessing = require(`${src}/services/modelProcessing`);
 
@@ -70,45 +76,114 @@ Queue.queueMessage.mockResolvedValue();
 
 const publishFn = EventsManager.publish.mockImplementation(() => { });
 
+const cleanupModelImportFiles = async (revId) => {
+	const importPath = path.join(config.cn_queue.shared_storage, revId);
+	await Promise.all([
+		rm(importPath, { recursive: true, force: true }),
+		rm(`${importPath}.json`, { force: true }),
+	]);
+};
+
 const testQueueModelUpload = () => {
-	const fileCreated = path.join(modelFolder, 'queueObjectTest.obj');
-	describe('queue model upload', () => {
-		const teamspace = generateRandomString();
-		const container = generateRandomString();
-		const data = { tag: '123', owner: '123' };
-		const file = { originalname: 'test.obj', path: fileCreated };
+	describe('Queue process model upload', () => {
+		let revId;
 
-		test(`should fail with ${templates.queueInsertionFailed.code} if there is some generic error`, async () => {
-			await expect(ModelProcessing.queueModelUpload(
-				teamspace, container, data, file,
-			)).rejects.toEqual(expect.objectContaining({ code: templates.queueInsertionFailed.code }));
+		afterEach(async () => {
+			if (revId) {
+				await cleanupModelImportFiles(revId);
+				revId = undefined;
+			}
 		});
 
-		test(`should fail with ${templates.queueConnectionError.code} if Queue handler threw the error`, async () => {
-			await copyFile(objModel, fileCreated);
+		test('Should create the import files and put a message on the queue', async () => {
+			const teamspace = generateRandomString();
+			const container = generateRandomString();
+			revId = generateUUIDString();
+			const pathToRevFolder = path.join(config.cn_queue.shared_storage, revId);
+			const fileJSON = {
+				teamspace,
+				container,
+				revId,
+				owner: generateRandomString(),
+				timezone: generateRandomString(),
+				units: generateRandomString(),
+				lod: generateRandomString(),
+				importAnimations: true,
+				format: '.obj',
+				size: 1024,
+				fileName: `${generateRandomString()}.OBJ`,
+			};
 
-			Queue.queueMessage.mockRejectedValueOnce(templates.queueConnectionError);
+			await ModelProcessing.queueModelUpload(teamspace, container, revId, pathToRevFolder, fileJSON);
 
-			await expect(ModelProcessing.queueModelUpload(
-				teamspace, container, data, file,
-			)).rejects.toEqual(expect.objectContaining({ code: templates.queueConnectionError.code }));
-		});
-
-		test('should succeed with job inserted into the queue', async () => {
-			await copyFile(objModel, fileCreated);
-			await expect(ModelProcessing.queueModelUpload(teamspace, container, data, file)).resolves.toBeUndefined();
+			expect((await stat(pathToRevFolder)).isDirectory()).toBe(true);
+			expect(JSON.parse(await readFile(`${pathToRevFolder}.json`, 'utf8'))).toEqual(fileJSON);
 
 			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
-
-			const corId = Queue.queueMessage.mock.calls[0][1];
-
+			expect(Queue.queueMessage).toHaveBeenCalledWith(
+				config.cn_queue.model_queue,
+				revId,
+				`import $SHARED_SPACE/${revId}.json`,
+			);
 			expect(publishFn).toHaveBeenCalledTimes(1);
-			expect(publishFn).toHaveBeenCalledWith(events.QUEUED_TASK_UPDATE,
-				{ teamspace, model: container, modelType: modelTypes.CONTAINER, corId, status: 'queued' });
+			expect(publishFn).toHaveBeenCalledWith(events.QUEUED_TASK_UPDATE, {
+				teamspace,
+				model: container,
+				modelType: modelTypes.CONTAINER,
+				corId: revId,
+				status: processStatuses.QUEUED,
+			});
+		});
+
+		test.each([
+			['a known queue error', templates.queueConnectionError, templates.queueConnectionError],
+			['an unexpected queue error', new Error('queue failed'), templates.queueInsertionFailed],
+		])('Should clean up the import JSON and propagate %s', async (description, queueError, expectedError) => {
+			const teamspace = generateRandomString();
+			const container = generateRandomString();
+			revId = generateUUIDString();
+			const pathToRevFolder = path.join(config.cn_queue.shared_storage, revId);
+			Queue.queueMessage.mockRejectedValueOnce(queueError);
+
+			await expect(ModelProcessing.queueModelUpload(
+				teamspace, container, revId, pathToRevFolder, { teamspace, container, revId },
+			)).rejects.toEqual(expectedError);
+
+			expect(rm).toHaveBeenCalledWith(`${pathToRevFolder}.json`);
+			await rm.mock.results[0].value;
+			await expect(access(`${pathToRevFolder}.json`)).rejects.toMatchObject({ code: 'ENOENT' });
+			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
+			expect(publishFn).not.toHaveBeenCalled();
+		});
+
+		test('Should log a cleanup error if removing the import file fails', async () => {
+			const cleanupError = new Error('cleanup failed');
+			const logErrorSpy = jest.spyOn(Logger.logger, 'logError').mockImplementation(() => { });
+			const teamspace = generateRandomString();
+			const container = generateRandomString();
+			revId = generateUUIDString();
+			const pathToRevFolder = path.join(config.cn_queue.shared_storage, revId);
+
+			Queue.queueMessage.mockRejectedValueOnce(new Error('queue failed'));
+			rm.mockRejectedValueOnce(cleanupError);
+
+			try {
+				await expect(ModelProcessing.queueModelUpload(
+					teamspace, container, revId, pathToRevFolder, { teamspace, container, revId },
+				)).rejects.toEqual(templates.queueInsertionFailed);
+
+				expect(rm).toHaveBeenCalledWith(`${pathToRevFolder}.json`);
+				expect(logErrorSpy).toHaveBeenCalledWith(
+					`Failed to remove file json : ${cleanupError}`,
+					undefined,
+					Logger.labels.modelProcessing,
+				);
+				expect(publishFn).not.toHaveBeenCalled();
+			} finally {
+				logErrorSpy.mockRestore();
+			}
 		});
 	});
-
-	afterAll(() => rm(fileCreated).catch(() => {}));
 };
 
 const testCallbackQueueConsumer = () => {
@@ -486,7 +561,7 @@ const testContainerGetFileName = () => {
 			const corId = generateUUIDString();
 			const fileName = `${generateRandomString()}.obj`;
 			const filePath = `${config.cn_queue.shared_storage}/${corId}.json`;
-			await writeFile(filePath, JSON.stringify({ file: `${generateRandomString()}/${corId}/${fileName}` }));
+			await writeFile(filePath, JSON.stringify({ fileName }));
 
 			await expect(ModelProcessing.getContainerFileName(corId)).toEqual(fileName);
 		});
@@ -557,7 +632,7 @@ const testQueueClashRun = () => {
 			await expect(ModelProcessing.queueClashRun(teamspace, project, corId, stream))
 				.rejects.toEqual(expect.objectContaining({ code: templates.queueInsertionFailed.code }));
 
-			rm(`${config.cn_queue.shared_storage}/${corId}/clashConfig.json`).catch(() => {});
+			rm(`${config.cn_queue.shared_storage}/${corId}/clashConfig.json`).catch(() => { });
 
 			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
 			expect(Queue.queueMessage).toHaveBeenCalledWith(config.cn_queue.clash_queue,
@@ -574,7 +649,7 @@ const testQueueClashRun = () => {
 			await expect(ModelProcessing.queueClashRun(teamspace, project, corId, stream))
 				.rejects.toEqual(expect.objectContaining({ code: templates.queueConnectionError.code }));
 
-			rm(`${config.cn_queue.shared_storage}/${corId}/clashConfig.json`).catch(() => {});
+			rm(`${config.cn_queue.shared_storage}/${corId}/clashConfig.json`).catch(() => { });
 
 			expect(Queue.queueMessage).toHaveBeenCalledTimes(1);
 			expect(Queue.queueMessage).toHaveBeenCalledWith(config.cn_queue.clash_queue,

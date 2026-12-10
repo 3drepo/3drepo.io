@@ -129,10 +129,11 @@ const checkFileFromPath = async (req, res, next) => {
 		if (!req.body.file) throw new Error('File is required');
 		const fsHandler = FSHandler.getHandler(FileStorageTypes.EXTERNAL_FS);
 		const { path, size } = await fsHandler.getFileInfo(req.body.file);
-		const file = { path, size, originalname: basename(path), readOnly: true };
 
 		// get file extension from original file name
 		const ext = extname(path).toLowerCase();
+
+		const file = { path: req.body.file, size, originalname: basename(path), readOnly: true, format: ext };
 
 		if (!ext || !ACCEPTED_CONTAINER_EXT.includes(ext)) {
 			throw templates.unsupportedFileFormat;
