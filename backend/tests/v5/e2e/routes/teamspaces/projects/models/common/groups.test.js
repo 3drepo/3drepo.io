@@ -22,9 +22,11 @@ const {
 	generateRandomString,
 	generateUserCredentials,
 	generateRandomModel,
+	generateRandomNumber,
 } = require('../../../../../../helper/dataGen');
 const ServiceHelper = require('../../../../../../helper/services');
 const { src } = require('../../../../../../helper/path');
+const { times } = require('lodash');
 
 const { modelTypes } = require(`${src}/models/modelSettings.constants`);
 
@@ -161,6 +163,12 @@ const testImportGroups = () => {
 		ServiceHelper.generateLegacyGroup(teamspace, container._id),
 		ServiceHelper.generateLegacyGroup(teamspace, container._id, false, true),
 		ServiceHelper.generateLegacyGroup(teamspace, container._id, true, false),
+		{ ...ServiceHelper.generateLegacyGroup(teamspace, container._id),
+			objects: [{
+				account: teamspace, model: container._id, dwg_ids: times(3, () => generateRandomString(5)) }] },
+		{ ...ServiceHelper.generateLegacyGroup(teamspace, container._id),
+			objects: [{
+				account: teamspace, model: container._id, revit_ids: times(3, () => generateRandomNumber(5)) }] },
 	];
 
 	const legacyFieldSchema = {
