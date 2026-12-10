@@ -15,37 +15,28 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { GroupOverride } from '@/v5/store/tickets/tickets.types';
+import { GroupOverride, OverrideType } from '@/v5/store/tickets/tickets.types';
 import { createContext } from 'react';
-import { GroupState } from './ticketGroupsContext.helper';
 
-type TicketGroupsContextType = {
-	indexedOverrides: (GroupOverride & { index: number })[],
-	groupType: 'colored' | 'hidden',
-	editGroup: (index: number) => void,
-	deleteGroup: (index: number) => void,
-	deleteCollection: (indexes: number[]) => void,
-	getGroupIsChecked: (index: number) => boolean,
-	setGroupIsChecked: (index: number, isChecked: boolean) => void,
-	getCollectionState: (indexes: number[]) => GroupState,
-	highlightedIndex: number,
-	setCollectionIsChecked: (indexes: number[], isChecked: boolean) => void,
-	setHighlightedIndex: (index: number) => void,
-	clearHighlightedIndex: () => void,
+export type TicketGroupsContextType = {
+	overrides: GroupOverride[],
+	groupType: OverrideType,
+	onOverrideAction: (keys: string[]) => void,
+	editGroup: (key?: string) => void,
+	deleteGroup: (key: string) => void,
+	deleteCollection: (keys: string[]) => void,
+	highlightedKey: string | null,
+	setHighlightedKey: (key: string) => void,
 };
 
 export const TicketGroupsContext = createContext<TicketGroupsContextType>({
-	indexedOverrides: [],
+	overrides: [],
 	groupType: null,
+	onOverrideAction: () => {},
 	deleteGroup: () => {},
 	deleteCollection: () => {},
 	editGroup: () => {},
-	setGroupIsChecked: () => {},
-	getGroupIsChecked: () => null,
-	setCollectionIsChecked: () => {},
-	getCollectionState: () => null,
-	highlightedIndex: -1,
-	setHighlightedIndex: () => {},
-	clearHighlightedIndex: () => {},
+	highlightedKey: null,
+	setHighlightedKey: () => {},
 });
 TicketGroupsContext.displayName = 'TicketGroupsContext';

@@ -17,10 +17,15 @@
 
 import styled from 'styled-components';
 import { Popper as BasePopper } from '@mui/material';
+import { EmptyListMessage } from '@controls/dashedContainer/emptyListMessage/emptyListMessage.styles';
 
 export const Container = styled.div`
 	overflow: overlay;
 	height: 100%;
+`;
+
+export const EmptyGroupsMessage = styled(EmptyListMessage)`
+	margin: 14px;
 `;
 
 export const Popper = styled(BasePopper)`

@@ -15,113 +15,48 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-import { Group, GroupOverride } from '@/v5/store/tickets/tickets.types';
-import _, { sortBy } from 'lodash';
-import { useEffect, useState } from 'react';
-import { TicketGroupsContext } from './ticketGroupsContext';
-import { GroupState, IndexedOverride, addIndex } from './ticketGroupsContext.helper';
+import { GroupOverride, OverrideType } from '@/v5/store/tickets/tickets.types';
+import { sortBy } from 'lodash';
+import { TicketGroupsContext, TicketGroupsContextType } from './ticketGroupsContext';
 
 /* eslint-disable no-param-reassign */
 type TicketGroupsContextComponentProps = {
 	overrides: GroupOverride[],
-	groupType: 'colored' | 'hidden',
+	groupType: OverrideType,
 	children: any,
-	onSelectedGroupsChange?: (indexes: number[]) => void,
-	onDeleteGroups?: (indexes: number[]) => void,
-	onEditGroup?: (index: number) => void,
-	highlightedIndex: number,
-	setHighlightedIndex: (index: number) => void,
-	clearHighlightedIndex: () => void,
+	onOverrideAction?: (keys: string[]) => void,
+	onDeleteGroups?: (keys: string[]) => void,
+	onEditGroup?: (key?: string) => void,
+	highlightedKey: string,
+	setHighlightedKey: (key: string) => void,
+	ref?: React.RefObject<TicketGroupsContextType | null>
 };
 export const TicketGroupsContextComponent = ({
 	children,
 	overrides,
+	onOverrideAction = () => {},
 	onDeleteGroups,
-	onSelectedGroupsChange,
 	onEditGroup,
-	highlightedIndex,
-	clearHighlightedIndex,
+	highlightedKey,
+	ref,
 	...contextValue
 }: TicketGroupsContextComponentProps) => {
-	// overrides should arrive already indexed
-	const [indexedOverrides, setIndexedOverrides] = useState<IndexedOverride[]>(_.sortBy(addIndex(overrides), 'prefix'));
-	const [checkedIndexes, setCheckedIndexes] = useState<number[]>(overrides.map((o, i) => i));
-
-	const getGroupIsChecked = (index) => checkedIndexes.includes(index);
-
-	const setGroupIsChecked = (index, state) => setCheckedIndexes(
-		state ? _.union(checkedIndexes, [index]) : _.without(checkedIndexes, index),
-	);
-
-	const getCollectionState = (indexes = []) => {
-		if (!indexes.length) return GroupState.UNCHECKED;
-		const firstDescendantState = getGroupIsChecked(indexes[0]);
-		if (!indexes.every((index) => getGroupIsChecked(index) === firstDescendantState)) return GroupState.INDETERMINATE;
-		return firstDescendantState ? GroupState.CHECKED : GroupState.UNCHECKED;
+	const value: TicketGroupsContextType = {
+		...contextValue,
+		onOverrideAction,
+		deleteGroup: (key) => onDeleteGroups([key]),
+		deleteCollection: onDeleteGroups,
+		editGroup: onEditGroup,
+		overrides: sortBy(overrides || [], 'prefix'),
+		highlightedKey,
 	};
 
-	const setCollectionIsChecked = (indexes, state) => setCheckedIndexes(
-		state ? _.union(checkedIndexes, indexes) : _.without(checkedIndexes, ...indexes),
-	);
-
-	const handleDeleteGroups = (indexesToDelete: number[]) => {
-		indexesToDelete = sortBy(indexesToDelete).reverse();
-		let newCheckedIndexes = [...checkedIndexes];
-
-		indexesToDelete.forEach((indexToDelete) => {
-			const indexPosition = newCheckedIndexes.findIndex((i) => i === indexToDelete);
-
-			if (indexPosition !== -1) {
-				newCheckedIndexes.splice(indexPosition, 1);
-			}
-			newCheckedIndexes = newCheckedIndexes.map((i) => (i < indexToDelete ? i : (i - 1)));
-		});
-		setCheckedIndexes(newCheckedIndexes);
-
-		if (highlightedIndex !== -1 && indexesToDelete.includes(highlightedIndex)) {
-			clearHighlightedIndex();
-		}
-	};
-
-	useEffect(() => {
-		if (overrides.length > indexedOverrides.length) {
-			// overrides length increased as new overrides were added
-			const newCheckedIndexes = Array.from({ length: overrides.length - indexedOverrides.length }, (el, i) => i + indexedOverrides.length);
-			setCheckedIndexes(_.union(checkedIndexes, newCheckedIndexes));
-		}
-		if (overrides.length < indexedOverrides.length) {
-			const deletedIndexes = [];
-			const idsToKeep = overrides.map((o) => (o.group as Group)._id);
-			indexedOverrides.forEach(({ group, index }) => {
-				if (!idsToKeep.includes((group as Group)._id)) {
-					deletedIndexes.push(index);
-				}
-			});
-			handleDeleteGroups(deletedIndexes);
-		}
-		setIndexedOverrides(_.sortBy(addIndex(overrides || []), 'prefix'));
-	}, [overrides]);
-
-	useEffect(() => {
-		onSelectedGroupsChange(checkedIndexes);
-	}, [checkedIndexes]);
+	if (ref) {
+		ref.current = value;
+	}
 
 	return (
-		<TicketGroupsContext.Provider
-			value={{
-				...contextValue,
-				deleteGroup: (index) => onDeleteGroups([index]),
-				deleteCollection: onDeleteGroups,
-				editGroup: onEditGroup,
-				getGroupIsChecked,
-				setGroupIsChecked,
-				setCollectionIsChecked,
-				getCollectionState,
-				indexedOverrides,
-				highlightedIndex,
-				clearHighlightedIndex,
-			}}
-		>
+		<TicketGroupsContext.Provider value={value}>
 			{children}
 		</TicketGroupsContext.Provider>
 	);
