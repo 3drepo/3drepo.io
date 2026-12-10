@@ -18,6 +18,7 @@
 const { basename, extname } = require('path');
 const { checkQuotaIsSufficient, fileFilter } = require('./commons/revisions');
 const { codeExists, createResponseCode, templates } = require('../../../../../../utils/responseCodes');
+const { types: yupTypes, validators: yupValidators } = require('../../../../../../utils/helper/yup');
 const FSHandler = require('../../../../../../handler/fs');
 const { FileStorageTypes } = require('../../../../../../utils/config.constants');
 const Yup = require('yup');
@@ -33,7 +34,6 @@ const { respond } = require('../../../../../../utils/responder');
 const { singleFileUpload } = require('../../../../multer');
 const tz = require('countries-and-timezones');
 const { validateMany } = require('../../../../../common');
-const { types: yupTypes } = require('../../../../../../utils/helper/yup');
 
 const Containers = {};
 
@@ -85,10 +85,11 @@ const getOwnerUserFromEmail = async (email) => {
 const validateRevisionUpload = (internal) => async (req, res, next) => {
 	try {
 		const schemaBase = {
-			tag: yupTypes.strings.code.test('tag-not-in-use',
-				'Revision name is already used by an existing revision',
-				(value) => value === undefined || isTagUnique(req.params.teamspace,
-					req.params.container, value)).required(),
+			tag: yupValidators.alphanumeric(Yup.string().min(1).max(50).strict(true), true)
+				.test('tag-not-in-use',
+					'Revision name is already used by an existing revision',
+					(value) => value === undefined || isTagUnique(req.params.teamspace,
+						req.params.container, value)).required(),
 			desc: yupTypes.strings.shortDescription,
 			importAnimations: Yup.bool().default(true),
 			timezone: Yup.string().test('valid-timezone',
