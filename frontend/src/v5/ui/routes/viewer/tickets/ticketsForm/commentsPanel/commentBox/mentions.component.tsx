@@ -101,6 +101,8 @@ export const MentionsComponent = ({ editorRef, message, onMessageChange }) => {
 		selection.addRange(range);
 		closeMentionPopup();
 		editor.focus();
+		const messageValue = getMessageValue(editor);
+		onMessageChange(messageValue);
 	};
 
 	const handleMessageInput = (ev?) => {
@@ -130,6 +132,7 @@ export const MentionsComponent = ({ editorRef, message, onMessageChange }) => {
 		}
     
 		const messageValue = getMessageValue(editor);
+
 		onMessageChange(messageValue);
 
 		const editorText = editor.innerText;

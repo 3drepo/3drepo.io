@@ -114,6 +114,15 @@ export interface ITemplate {
 		pin?: boolean | PinConfig;
 		status?: IStatusConfig;
 		tabular?: ITabularConfig;
+		permissions?: {
+			create?: string[],
+			comment?: string[],
+			edit?: {
+				assign?: string[],
+				status?: string[],
+				default?: string[],
+			},
+		};
 	};
 }
 
@@ -126,6 +135,7 @@ export type Camera = {
 	forward: number[];
 	up: number[];
 	size?: number;
+	zoomTo?: { container: string, _ids: string[] }[];
 };
 
 export type ClippingPlane = {
@@ -227,4 +237,16 @@ export type MeshIdTransformDict = Record<string, TransformMatrix>;
 export type OverridesDicts = {
 	overrides: MeshIdColorDict,
 	transparencies: MeshIdTransparencyDict,
+};
+
+export type ITicketHistory = {
+	author: string;
+	timestamp: number;
+	changes?: any;
+	imported?: any;
+};
+
+export type TicketChange = {
+	from: any;
+	to: any;
 };
