@@ -22,6 +22,13 @@ import { MarkupTextDraft } from './markupTextEditor.component';
 
 export const TEXT_EDITOR_TRANSFORMER_NAME = 'text-editor-transformer';
 
+// Konva names the transformer's draggable overdraw area 'back'.
+const isTransformerBack = (event: Konva.KonvaEventObject<Event>) => event.target.name() === 'back';
+
+const setCursor = (event: Konva.KonvaEventObject<Event>, cursor: string) => {
+	event.target.getStage().container().style.cursor = cursor;
+};
+
 interface IProps {
 	element: MarkupTextDraft;
 	size: { width: number, height: number };
@@ -36,6 +43,7 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 	const transformer = useRef<Konva.Transformer>(null);
 	const handleBubbling = useHandleBubbling(true);
 	const [transforming, setTransforming] = useState(false);
+	const dragging = useRef(false);
 	const cursorEvents = cursorStylesEvents();
 	const radians = (element.rotation || 0) * Math.PI / 180;
 	const width = size.width * (element.scaleX ?? 1);
@@ -82,6 +90,21 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 		onFinish();
 	};
 
+	const handleTransformerMouseMove = (event: Konva.KonvaEventObject<MouseEvent>) => {
+		if (!dragging.current && isTransformerBack(event)) setCursor(event, 'move');
+	};
+	const handleTransformerMouseLeave = (event: Konva.KonvaEventObject<MouseEvent>) => {
+		if (!dragging.current) setCursor(event, 'default');
+	};
+	const handleTransformerMouseDown = (event: Konva.KonvaEventObject<MouseEvent>) => {
+		handleBubbling.onMouseDown(event);
+		if (isTransformerBack(event)) setCursor(event, 'grabbing');
+	};
+	const handleTransformerMouseUp = (event: Konva.KonvaEventObject<MouseEvent>) => {
+		if (isTransformerBack(event)) setCursor(event, 'move');
+		onFinish();
+	};
+
 	return (
 		<>
 			<Rect
@@ -95,9 +118,17 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 				rotation={(element.rotation || 0) + (rotateBelow ? 180 : 0)}
 				fill="transparent"
 				draggable
-				onDragStart={() => setTransforming(true)}
+				onDragStart={(event) => {
+					dragging.current = true;
+					setCursor(event, 'grabbing');
+					setTransforming(true);
+				}}
 				onDragMove={syncTransform}
-				onDragEnd={finishTransform}
+				onDragEnd={(event) => {
+					dragging.current = false;
+					setCursor(event, 'move');
+					finishTransform();
+				}}
 				onTransformStart={() => setTransforming(true)}
 				onTransform={syncTransform}
 				onTransformEnd={finishTransform}
@@ -110,7 +141,10 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 				shouldOverdrawWholeArea
 				padding={6}
 				{...handleBubbling}
-				onMouseUp={onFinish}
+				onMouseDown={handleTransformerMouseDown}
+				onMouseMove={handleTransformerMouseMove}
+				onMouseLeave={handleTransformerMouseLeave}
+				onMouseUp={handleTransformerMouseUp}
 				onTouchEnd={onFinish}
 			/>
 		</>
