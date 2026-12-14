@@ -20,6 +20,7 @@ import { CircleButton } from '@controls/circleButton';
 import { TextField } from '@controls/inputs/textField/textField.component';
 import { Thumbnail } from '@controls/thumbnail/thumbnail.component';
 import { SubmitButton } from '@controls/submitButton';
+import { BaseCircleButton } from '@controls/circleButton/circleButton.styles';
 
 const THUMBNAIL_SIZE = 80;
 
@@ -34,7 +35,7 @@ export const ViewpointItem = styled.div<{ active?: boolean }>`
 		padding: ${active ? '12px 15px' : '12px 40px 12px 15px'};
 	`}
 
-	.MuiButton-root {
+	${BaseCircleButton} {
 		background-color: transparent;
 
 		&:hover {
@@ -79,6 +80,7 @@ export const NewViewpointName = styled(TextField)`
 	margin-top: -15px;
 	margin-left: 12px;
 	max-width: 180px;
+	margin-right: 3px;
 `;
 
 export const NameRow = styled.div`
@@ -107,4 +109,5 @@ export const SaveButton = styled(SubmitButton)`
 	height: 23px;
 	min-width: 44px;
 	font-size: 10px;
+	margin: 3px;
 `;
