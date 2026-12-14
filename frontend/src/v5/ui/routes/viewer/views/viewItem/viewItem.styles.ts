@@ -33,13 +33,25 @@ export const ViewpointItem = styled.div<{ active?: boolean }>`
 	${({ active }) => `
 		padding: ${active ? '12px 15px' : '12px 40px 12px 15px'};
 	`}
+
+	.MuiButton-root {
+		background-color: transparent;
+
+		&:hover {
+			background-color: ${({ theme }) => theme.palette.secondary.main};
+			color: ${({ theme }) => theme.palette.primary.contrast};
+		}
+	}
+	
 ` as any;
 
 export const NewViewpointItem = styled.div<{ active?: boolean }>`
 	border-top: 1px solid ${({ theme }) => theme.palette.base.lightest};
 `;
 
-export const IconButton = styled(CircleButton)`
+export const IconButton = styled(CircleButton).attrs({
+	variant: 'viewer',
+})`
 	margin: 0;
 `;
 

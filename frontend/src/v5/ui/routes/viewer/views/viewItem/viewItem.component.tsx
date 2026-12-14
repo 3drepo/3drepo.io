@@ -75,7 +75,7 @@ const ViewpointNameLabel = ({ name, defaultView }) => {
 };
 
 const ViewEllipsisMenu = ({ onSetAsDefault, onDelete, isAdmin, defaultView }) => (
-	<EllipsisMenu>
+	<EllipsisMenu variant="viewer">
 		<EllipsisMenuItem
 			title={formatMessage({
 				id: 'views.viewItem.ellipsisMenu.unsetAsHomeView',
@@ -144,7 +144,6 @@ export const ViewItem = ({ viewpoint, active, editMode, setActiveViewpoint, setE
 	};
 
 	const onClickItem = () => {
-		// console.log('@@ onClickItem', { editMode, createMode, newView });
 		if (!editMode && !createMode) {
 			const vp = { ...viewpoint };
 			if (isCalibrating && calibrationStep === 2) {
