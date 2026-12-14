@@ -113,12 +113,16 @@ export const ViewItem = ({ viewpoint, active, editMode, setActiveViewpoint, setE
 		: ContainersHooksSelectors.selectHasCommenterAccess(containerOrFederation);
 	const isAdmin = ProjectsHooksSelectors.selectIsProjectAdmin();
 	const defaultViewSetting = ModelHooksSelectors.selectDefaultView();
-	// const newView = ViewpointsHooksSelectors.selectNewViewpoint();
 	const createMode = !!ViewpointsHooksSelectors.selectNewViewpoint();
 	const defaultView = defaultViewSetting ? viewpoint._id === defaultViewSetting.id : false;
 	const { isCalibrating, step: calibrationStep } = useContext(CalibrationContext);
 
 	const screenshot = getScreenshotFromView(viewpoint);
+	const { control, handleSubmit, reset, formState: { errors } } = useForm({
+		mode: 'onChange',
+		defaultValues: { name: viewpoint._id ? viewpoint.name : '' },
+		resolver: yupResolver(ViewItemSchema),
+	});
 
 	const handleDelete = (e) => {
 		e.persist();
@@ -127,6 +131,7 @@ export const ViewItem = ({ viewpoint, active, editMode, setActiveViewpoint, setE
 
 	const onClickCancelEdit = (e: SyntheticEvent) => {
 		e.stopPropagation();
+		reset({ name: viewpoint.name });
 		setEditMode(false);
 	};
 
@@ -154,12 +159,6 @@ export const ViewItem = ({ viewpoint, active, editMode, setActiveViewpoint, setE
 			ViewpointsActionsDispatchers.showViewpoint(teamspace, containerOrFederation, vp);
 		}
 	};
-
-	const { control, handleSubmit, formState: { errors } } = useForm({
-		mode: 'onChange',
-		defaultValues: { name: viewpoint._id ? viewpoint.name : '' },
-		resolver: yupResolver(ViewItemSchema),
-	});
 
 	const onSubmit = (values) => {
 		const newName = values.name || viewpoint.name;
