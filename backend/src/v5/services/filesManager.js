@@ -40,6 +40,7 @@ const FilesManager = {};
 const DEFAULT_MIME_TYPE = MimeTypes.BINARY;
 
 const fsHandler = getHandler(FileStorageTypes.FS);
+const externalFsHandler = getHandler(FileStorageTypes.EXTERNAL_FS);
 
 FilesManager.fileExists = async (teamspace, collection, filename) => {
 	try {
@@ -54,6 +55,9 @@ const removeFilesByStorageType = (teamspace, collection, storageType, links) => 
 	switch (storageType) {
 	case FileStorageTypes.FS:
 		return fsHandler.removeFiles(links);
+	case FileStorageTypes.EXTERNAL_FS:
+		// do nothing for external FS as it is managed externally
+		return Promise.resolve();
 	default:
 		logger.logError(`Unrecognised external service: ${storageType}`);
 		return Promise.reject(templates.fileNotFound);
@@ -101,12 +105,12 @@ const removeFilesFromTeamspace = async (teamspace, regex) => {
 	await Promise.all(removeProms);
 };
 
-const removeFilesWithQuery = async (teamspace, collection, query) => {
+const removeFilesWithQuery = async (teamspace, collection, query, removeRefs = true) => {
 	const refs = await getRefsByQuery(teamspace, collection, query);
 	if (refs.length) {
 		await Promise.all([
 			removeFiles(teamspace, collection, refs),
-			removeRefsByQuery(teamspace, collection, query),
+			removeRefs ? removeRefsByQuery(teamspace, collection, query) : Promise.resolve(),
 		]);
 	}
 };
@@ -138,6 +142,9 @@ const getFileAsStream = async (teamspace, collection, refEntry, chunkInfo) => {
 	case FileStorageTypes.FS:
 		readStream = await fsHandler.getFileStream(link, chunkInfo);
 		break;
+	case FileStorageTypes.EXTERNAL_FS:
+		readStream = await externalFsHandler.getFileStream(link, chunkInfo);
+		break;
 
 	default:
 		logger.logError(`Unrecognised external service: ${type}`);
@@ -156,15 +163,16 @@ FilesManager.getFileAsStream = async (teamspace, collection, fileName, chunkInfo
 	return getFileAsStream(teamspace, collection, refEntry, chunkInfo);
 };
 
-FilesManager.removeFiles = async (teamspace, collection, ids) => {
+FilesManager.removeFiles = async (teamspace, collection, ids, removeRefs = true) => {
 	try {
-		await removeFilesWithQuery(teamspace, collection, { _id: { $in: ids } });
+		await removeFilesWithQuery(teamspace, collection, { _id: { $in: ids } }, removeRefs);
 	} catch {
 		// do nothing if files does not exist
 	}
 };
 
-FilesManager.removeFile = (teamspace, collection, id) => FilesManager.removeFiles(teamspace, collection, [id]);
+FilesManager.removeFile = (
+	teamspace, collection, id, removeRefs = true) => FilesManager.removeFiles(teamspace, collection, [id], removeRefs);
 
 FilesManager.storeFiles = async (teamspace, collection, dataEntry) => {
 	const refObjs = await Promise.all(dataEntry.map(async ({ id, data, meta = {} }) => {
@@ -207,6 +215,12 @@ FilesManager.storeFileStream = async (teamspace, collection, id, dataStream, met
 	const mimeType = DEFAULT_MIME_TYPE;
 
 	await insertRef(teamspace, collection, { ...meta, ...refInfo, _id: id, mimeType });
+};
+
+FilesManager.addExternalFileReference = async (teamspace, collection, id, externalInfo) => {
+	const mimeType = DEFAULT_MIME_TYPE;
+	const type = FileStorageTypes.EXTERNAL_FS;
+	await insertRef(teamspace, collection, { ...externalInfo, _id: id, mimeType, type });
 };
 
 FilesManager.getMD5FileHash = async (teamspace, collection, filename) => {
