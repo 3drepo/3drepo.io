@@ -91,6 +91,7 @@ export function* createViewpoint({ teamspace, modelId, viewpoint }: CreateViewpo
 			delete updatedViewpoint.screenshot;
 		}
 
+		yield put(SnackbarActions.show(formatMessage({ id: 'views.createViewpoint.success', defaultMessage: 'View created successfully' })));
 		yield put(ViewpointsActions.createViewpointSuccess(updatedViewpoint));
 	} catch (error) {
 		yield put(DialogsActions.open('alert', {
@@ -104,6 +105,8 @@ export function* updateViewpointName({ teamspace, modelId, viewpointId, newName 
 	try {
 		yield API.updateModelViewpoint(teamspace, modelId, viewpointId, newName);
 		yield put(ViewpointsActions.updateViewpointSuccess({ _id: viewpointId, name: newName }));
+		yield put(SnackbarActions.show(formatMessage({ id: 'views.updateViewpoint.success', defaultMessage: 'View updated successfully' })));
+
 	} catch (error) {
 		yield put(DialogsActions.open('alert', {
 			currentActions: formatMessage({ id: 'views.updateViewpoint.error', defaultMessage: 'trying to update viewpoint' }),
@@ -116,6 +119,7 @@ export function* deleteViewpoint({ teamspace, modelId, viewpointId }: DeleteView
 	try {
 		yield API.deleteModelViewpoint(teamspace, modelId, viewpointId);
 		yield put(ViewpointsActions.deleteViewpointSuccess(viewpointId));
+		yield put(SnackbarActions.show(formatMessage({ id: 'views.deleteViewpoint.success', defaultMessage: 'View deleted successfully' })));
 	} catch (error) {
 		yield put(DialogsActions.open('alert', {
 			currentActions: formatMessage({ id: 'views.deleteViewpoint.error', defaultMessage: 'trying to delete viewpoint' }),
@@ -282,14 +286,14 @@ export function* shareViewpointLink({ teamspace, modelId, viewpointId, project, 
 	const basePath = generatePath(route, pathParams);
 	const url = prefixBaseDomain(`${basePath}?viewId=${viewpointId}`);
 	copy(url);
-	yield put(SnackbarActions.show('Share link copied to clipboard'));
+	yield put(SnackbarActions.show(formatMessage({ id: 'views.shareViewpointLink.success', defaultMessage: 'Share link copied to clipboard' })));
 }
 
 export function* setDefaultViewpoint({ teamspace, modelId, view }: SetDefaultViewpointAction) {
 	try {
 		yield API.editModelSettings(teamspace, modelId, { defaultView: view._id });
 		yield put(ModelActions.updateSettingsSuccess({ defaultView: { id: view._id, name: view.name } }));
-		yield put(SnackbarActions.show('View set as home view'));
+		yield put(SnackbarActions.show(formatMessage({ id: 'views.setDefaultViewpoint.success', defaultMessage: 'View set as home view' }))); // todo
 	} catch (error) {
 		yield put(DialogsActions.open('alert', {
 			currentActions: formatMessage({ id: 'views.setDefaultViewpoint.error', defaultMessage: 'trying to set the home viewpoint' }),
@@ -302,7 +306,7 @@ export function* clearDefaultViewpoint({ teamspace, modelId }: ClearDefaultViewp
 	try {
 		yield API.editModelSettings(teamspace, modelId, { defaultView: null });
 		yield put(ModelActions.updateSettingsSuccess({ defaultView: null }));
-		yield put(SnackbarActions.show('View unset as home view'));
+		yield put(SnackbarActions.show(formatMessage({ id: 'views.clearDefaultViewpoint.success', defaultMessage: 'View unset as home view' }))); // todo
 	} catch (error) {
 		yield put(DialogsActions.open('alert', {
 			currentActions: formatMessage({ id: 'views.clearDefaultViewpoint.error', defaultMessage: 'trying to unset the home viewpoint' }),
