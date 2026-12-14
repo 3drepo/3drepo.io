@@ -35,7 +35,6 @@ export const GroupsAccordion = ({ title }: GroupsAccordionProps) => {
 	} = useContext(TicketGroupsContext);
 	const { getCollectionState } = useContext(TicketGroupsColouredContext);
 	
-	// const hasClearedOverrides = TicketsCardHooksSelectors.selectTicketHasClearedOverrides();
 	const keys = overrides.map(({ key }) => key);
 	const overridesCount = overrides.length;
 	const state = getCollectionState(keys);
