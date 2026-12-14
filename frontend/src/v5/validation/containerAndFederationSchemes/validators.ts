@@ -17,7 +17,7 @@
 
 import * as Yup from 'yup';
 import { formatMessage } from '@/v5/services/intl';
-import { alphaNumericHyphens, stripIfBlankString } from '../shared/validators';
+import { alphaNumericHyphens, alphaNumericHyphensDot, stripIfBlankString } from '../shared/validators';
 import { selectRevisions } from '@/v5/store/containers/revisions/containerRevisions.selectors';
 import { getState } from '@/v5/helpers/redux.helpers';
 
@@ -48,7 +48,7 @@ export const revisionTag = Yup.string()
 			id: 'validation.revisions.tag.error.error.max',
 			defaultMessage: 'Revision Name is limited to 50 characters',
 		}))
-	.matches(alphaNumericHyphens,
+	.matches(alphaNumericHyphensDot,
 		formatMessage({
 			id: 'validation.revisions.tag.error.characters',
 			defaultMessage: 'Revision Name can only consist of letters, numbers, hyphens or underscores',

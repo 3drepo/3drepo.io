@@ -323,14 +323,6 @@ export const groupByProperties = (definitionsAsArray: PropertyDefinition[]) => d
 	.filter((definition) => ['manyOf', 'oneOf', 'text', 'tags'].includes(definition.type) || extraGroupByProperties.includes(definition.name))
 	.map((definition) => definition.name);
 
-export const getTemplatePropertiesDefinitions = (template: Partial<ITemplate>): PropertyDefinition[] => {
-	if (!template) return [];
-	return [
-		...(template.properties || []).map((property) => ({ ...property, name: `properties.${property.name}` })),
-		...(template.modules || []).flatMap((module) => (module.properties || []).map((property) => ({ ...property, name: `modules.${module.type || module.name}.${property.name}` }))),
-	];
-};
-
 export const findByName = (propOrModule: (PropertyDefinition | TemplateModule)[], name:string) =>
 	propOrModule?.find((p) => p.name === name);
 

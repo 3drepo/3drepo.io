@@ -30,8 +30,8 @@ export type MinFileData = {
 export const reduceFileData = (files) => files.map(({ file: { name, size }, ...rest }) => ({ file: { name, size }, ...rest }));
 
 export const parseFileName = (fileName: string, maxLength: number): string => {
-	const baseName = fileName.split('.').slice(0)[0];
-	const noSpecialChars = baseName.replace(/[^a-zA-Z0-9_\- ]/g, '');
+	const baseName = fileName.split('.').slice(0, -1).join('.');
+	const noSpecialChars = baseName.replace(/[^a-zA-Z0-9_\-.]/g, '');
 	const noSpaces = noSpecialChars.replace(/ /g, '_');
 	const noExceedingMax = noSpaces.substring(0, maxLength);
 	return noExceedingMax;

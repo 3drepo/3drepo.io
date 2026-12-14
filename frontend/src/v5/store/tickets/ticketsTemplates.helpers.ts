@@ -74,3 +74,11 @@ export const templatePropertiesToTicketProperties = (properties = []) => (
 		{},
 	)
 );
+
+export const getTemplatePropertiesDefinitions = (template: Partial<ITemplate>): PropertyDefinition[] => {
+	if (!template) return [];
+	return [
+		...(template.properties || []).map((property) => ({ ...property, name: `properties.${property.name}` })),
+		...(template.modules || []).flatMap((module) => (module.properties || []).map((property) => ({ ...property, name: `modules.${module.type || module.name}.${property.name}` }))),
+	];
+};
