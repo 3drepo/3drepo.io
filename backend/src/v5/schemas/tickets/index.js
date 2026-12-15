@@ -382,6 +382,8 @@ const generateCastObject = ({ properties, modules }, stripDeprecated) => {
 						[viewGroups.COLORED]: groupCast,
 						[viewGroups.HIDDEN]: groupCast,
 						[viewGroups.TRANSFORMED]: groupCast,
+						[viewGroups.SELECTED]: groupCast,
+						[viewGroups.SHOWN]: groupCast,
 					}).default(undefined),
 				}).nullable().default(undefined);
 			} else if (type === propTypes.IMAGE) {
