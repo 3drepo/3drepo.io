@@ -14,13 +14,17 @@
  *  You should have received a copy of the GNU Affero General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import { useEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Rect, Transformer } from 'react-konva';
 import { cursorStylesEvents, useHandleBubbling } from '../drawnObjects.hooks';
 import { MarkupTextDraft } from './markupTextEditor.component';
 
 export const TEXT_EDITOR_TRANSFORMER_NAME = 'text-editor-transformer';
+
+export interface MarkupTextTransformerRef {
+	setPosition: (position: { x: number, y: number }) => void;
+}
 
 // Konva names the transformer's draggable overdraw area 'back'.
 const isTransformerBack = (event: Konva.KonvaEventObject<Event>) => event.target.name() === 'back';
@@ -35,10 +39,13 @@ interface IProps {
 	layerOffset: { x: number, y: number };
 	stageSize: { width: number, height: number };
 	onChange: (changes: Partial<MarkupTextDraft>) => void;
+	onPreview: (changes: Partial<MarkupTextDraft>) => void;
 	onFinish: () => void;
 }
 
-export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, onChange, onFinish }: IProps) => {
+export const MarkupTextTransformer = forwardRef<MarkupTextTransformerRef, IProps>(({
+	element, size, layerOffset, stageSize, onChange, onPreview, onFinish,
+}, ref) => {
 	const rect = useRef<Konva.Rect>(null);
 	const transformer = useRef<Konva.Transformer>(null);
 	const handleBubbling = useHandleBubbling(true);
@@ -76,16 +83,31 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 	const offset = rotateBelow
 		? oppositeCorner(element.rotation || 0, size.width * (element.scaleX ?? 1), size.height * (element.scaleY ?? 1))
 		: { x: 0, y: 0 };
-	const syncTransform = () => {
+	useImperativeHandle(ref, () => ({
+		setPosition: ({ x, y }) => {
+			rect.current.position({ x: x + offset.x, y: y + offset.y });
+			rect.current.getLayer().batchDraw();
+		},
+	}), [offset.x, offset.y]);
+	const getTransform = () => {
 		const node = rect.current;
 		const rotation = node.rotation() - (rotateBelow ? 180 : 0);
 		const nodeOffset = rotateBelow
 			? oppositeCorner(rotation, node.width() * node.scaleX(), node.height() * node.scaleY())
 			: { x: 0, y: 0 };
-		onChange({ x: node.x() - nodeOffset.x, y: node.y() - nodeOffset.y, rotation });
+		return { x: node.x() - nodeOffset.x, y: node.y() - nodeOffset.y, rotation };
 	};
+	const previewTransform = () => onPreview(getTransform());
+	useEffect(() => {
+		const back = transformer.current.findOne('.back');
+		// The back moves the rectangle before the rectangle receives its first dragmove.
+		back.on('dragmove.textEditorPreview', previewTransform);
+		return () => {
+			back.off('dragmove.textEditorPreview');
+		};
+	}, [onPreview, rotateBelow]);
 	const finishTransform = () => {
-		syncTransform();
+		onChange(getTransform());
 		setTransforming(false);
 		onFinish();
 	};
@@ -109,6 +131,7 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 		<>
 			<Rect
 				ref={rect}
+				name={TEXT_EDITOR_TRANSFORMER_NAME}
 				x={element.x + offset.x}
 				y={element.y + offset.y}
 				width={size.width}
@@ -123,16 +146,21 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 					setCursor(event, 'grabbing');
 					setTransforming(true);
 				}}
-				onDragMove={syncTransform}
+				onDragMove={previewTransform}
 				onDragEnd={(event) => {
 					dragging.current = false;
 					setCursor(event, 'move');
 					finishTransform();
 				}}
 				onTransformStart={() => setTransforming(true)}
-				onTransform={syncTransform}
+				onTransform={previewTransform}
 				onTransformEnd={finishTransform}
 				{...cursorEvents}
+				onMouseDown={(event) => {
+					handleBubbling.onMouseDown(event);
+					cursorEvents.onMouseDown(event);
+				}}
+				onTouchStart={handleBubbling.onTouchStart}
 			/>
 			<Transformer
 				ref={transformer}
@@ -149,4 +177,4 @@ export const MarkupTextTransformer = ({ element, size, layerOffset, stageSize, o
 			/>
 		</>
 	);
-};
+});

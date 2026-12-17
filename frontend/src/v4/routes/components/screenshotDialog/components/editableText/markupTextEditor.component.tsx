@@ -32,6 +32,12 @@ export interface MarkupTextDraft {
 	scaleY?: number;
 }
 
+export const getEditorPositionStyle = (element: MarkupTextDraft, layerOffset: { x: number, y: number }) => ({
+	left: `${element.x + layerOffset.x}px`,
+	top: `${element.y + layerOffset.y}px`,
+	transform: `rotate(${element.rotation || 0}deg) scale(${element.scaleX ?? 1}, ${element.scaleY ?? 1})`,
+});
+
 interface IProps {
 	element: MarkupTextDraft;
 	layerOffset: { x: number, y: number };
@@ -39,10 +45,11 @@ interface IProps {
 	inputRef: MutableRefObject<HTMLDivElement>;
 	onResize: (size: { width: number, height: number }) => void;
 	onChange: (changes: Partial<MarkupTextDraft>) => void;
+	onPreview: (changes: Partial<MarkupTextDraft>) => void;
 	onCommit: (event?: MouseEvent | TouchEvent) => void;
 }
 
-export const MarkupTextEditor = ({ element, layerOffset, maxWidth, inputRef, onResize, onChange, onCommit }: IProps) => {
+export const MarkupTextEditor = ({ element, layerOffset, maxWidth, inputRef, onResize, onChange, onPreview, onCommit }: IProps) => {
 	const initialWidth = useRef(element.width);
 	const initialMaxWidth = useRef(Math.max(40, maxWidth, element.width || 0));
 	const dragRef = useRef<{
@@ -51,29 +58,32 @@ export const MarkupTextEditor = ({ element, layerOffset, maxWidth, inputRef, onR
 		clientY: number;
 		x: number;
 		y: number;
-		scaleX: number;
-		scaleY: number;
-		rotation: number;
+		lastX: number;
+		lastY: number;
 	}>(null);
 	const pointerMoveRef = useRef<(event: globalThis.PointerEvent) => void>(null);
 	const pointerUpRef = useRef<(event: globalThis.PointerEvent) => void>(null);
 
 	useEffect(() => () => {
 		if (pointerMoveRef.current) window.removeEventListener('pointermove', pointerMoveRef.current);
-		if (pointerUpRef.current) window.removeEventListener('pointerup', pointerUpRef.current);
+		if (pointerUpRef.current) {
+			window.removeEventListener('pointerup', pointerUpRef.current);
+			window.removeEventListener('pointercancel', pointerUpRef.current);
+		}
 	}, []);
 
 	const isPointOnTextEdge = (clientX: number, clientY: number) => {
 		const input = inputRef.current;
 		if (!input) return false;
+		const containerBounds = input.parentElement.parentElement.getBoundingClientRect();
 
 		const radians = (element.rotation || 0) * Math.PI / 180;
 		const cos = Math.cos(radians);
 		const sin = Math.sin(radians);
 		const scaleX = element.scaleX ?? 1;
 		const scaleY = element.scaleY ?? 1;
-		const originX = element.x + layerOffset.x;
-		const originY = element.y + layerOffset.y;
+		const originX = containerBounds.left + element.x + layerOffset.x;
+		const originY = containerBounds.top + element.y + layerOffset.y;
 		const screenX = clientX - originX;
 		const screenY = clientY - originY;
 		const rotatedX = cos * screenX + sin * screenY;
@@ -117,39 +127,36 @@ export const MarkupTextEditor = ({ element, layerOffset, maxWidth, inputRef, onR
 			clientY: event.clientY,
 			x: element.x,
 			y: element.y,
-			scaleX: element.scaleX ?? 1,
-			scaleY: element.scaleY ?? 1,
-			rotation: element.rotation || 0,
+			lastX: element.x,
+			lastY: element.y,
 		};
 
 		const handleMove = (pointerEvent: globalThis.PointerEvent) => {
 			const drag = dragRef.current;
 			if (!drag || pointerEvent.pointerId !== drag.pointerId) return;
 
-			const deltaX = pointerEvent.clientX - drag.clientX;
-			const deltaY = pointerEvent.clientY - drag.clientY;
-			const radians = drag.rotation * Math.PI / 180;
-			const cos = Math.cos(radians);
-			const sin = Math.sin(radians);
-			const localX = (cos * deltaX + sin * deltaY) / drag.scaleX;
-			const localY = (-sin * deltaX + cos * deltaY) / drag.scaleY;
-
-			onChange({ x: drag.x + localX, y: drag.y + localY });
+			drag.lastX = drag.x + pointerEvent.clientX - drag.clientX;
+			drag.lastY = drag.y + pointerEvent.clientY - drag.clientY;
+			onPreview({ x: drag.lastX, y: drag.lastY });
 		};
 		pointerMoveRef.current = handleMove;
 
 		const handleUp = (pointerEvent: globalThis.PointerEvent) => {
 			if (pointerEvent.pointerId !== dragRef.current?.pointerId) return;
+			const { lastX, lastY } = dragRef.current;
 			dragRef.current = null;
 			window.removeEventListener('pointermove', handleMove);
 			window.removeEventListener('pointerup', handleUp);
+			window.removeEventListener('pointercancel', handleUp);
 			pointerMoveRef.current = null;
 			pointerUpRef.current = null;
-			setEditorCursor(isPointOnTextEdge(pointerEvent.clientX, pointerEvent.clientY) ? 'move' : 'text');
+			onChange({ x: lastX, y: lastY });
+			setEditorCursor('move');
 		};
 		pointerUpRef.current = handleUp;
 		window.addEventListener('pointermove', handleMove);
 		window.addEventListener('pointerup', handleUp);
+		window.addEventListener('pointercancel', handleUp);
 	};
 
 	useLayoutEffect(() => {
@@ -165,11 +172,7 @@ export const MarkupTextEditor = ({ element, layerOffset, maxWidth, inputRef, onR
 
 	return (
 		<ClickAwayListener mouseEvent="onMouseDown" touchEvent="onTouchStart" onClickAway={onCommit}>
-			<Editor style={{
-				left: element.x + layerOffset.x,
-				top: element.y + layerOffset.y,
-				transform: `rotate(${element.rotation || 0}deg) scale(${element.scaleX ?? 1}, ${element.scaleY ?? 1})`,
-			}}
+			<Editor style={getEditorPositionStyle(element, layerOffset)}
 				onPointerMove={handlePointerMove}
 				onPointerLeave={handlePointerLeave}
 				onPointerDown={handlePointerDown}
