@@ -114,6 +114,15 @@ export interface ITemplate {
 		pin?: boolean | PinConfig;
 		status?: IStatusConfig;
 		tabular?: ITabularConfig;
+		permissions?: {
+			create?: string[],
+			comment?: string[],
+			edit?: {
+				assign?: string[],
+				status?: string[],
+				default?: string[],
+			},
+		};
 	};
 }
 
@@ -126,6 +135,7 @@ export type Camera = {
 	forward: number[];
 	up: number[];
 	size?: number;
+	zoomTo?: { container: string, _ids: string[] }[];
 };
 
 export type ClippingPlane = {
@@ -181,12 +191,6 @@ export type V4GroupObjects = {
 	shared_ids: string[],
 };
 
-export enum ViewpointGroupOverrideType {
-	COLORED,
-	HIDDEN,
-	TRANSFORMED,
-}
-
 export type TransformMatrix = [number, number, number, number,
 	number, number, number, number,
 	number, number, number, number,
@@ -201,13 +205,23 @@ type GroupProperties = {
 export type GroupOverride = GroupProperties & {
 	prefix?: string[],
 	group: string | Group,
-	key?: number;
+	key?: string;
 };
+
+export enum OverrideType {
+	COLORED = 'colored',
+	HIDDEN = 'hidden',
+	SHOWN = 'shown',
+	SELECTED = 'selected',
+	TRANSFORMED = 'transformed',
+}
 
 export type ViewpointState = {
 	showHidden: boolean;
 	hidden?: GroupOverride[],
 	colored?: GroupOverride[],
+	selected?: GroupOverride[],
+	shown?: GroupOverride[],
 	transformed?: GroupOverride[],
 };
 
@@ -218,7 +232,7 @@ export type Viewpoint = {
 	state?: ViewpointState;
 };
 
-export type IGroupSettingsForm = GroupOverride & { group: Group };
+export type TicketGroupFormValue = GroupOverride & { group: Group };
 
 type MeshIdColorDict = Record<string, string>;
 type MeshIdTransparencyDict = Record<string, number>;
@@ -227,4 +241,16 @@ export type MeshIdTransformDict = Record<string, TransformMatrix>;
 export type OverridesDicts = {
 	overrides: MeshIdColorDict,
 	transparencies: MeshIdTransparencyDict,
+};
+
+export type ITicketHistory = {
+	author: string;
+	timestamp: number;
+	changes?: any;
+	imported?: any;
+};
+
+export type TicketChange = {
+	from: any;
+	to: any;
 };

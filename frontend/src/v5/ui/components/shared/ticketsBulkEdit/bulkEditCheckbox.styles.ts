@@ -1,5 +1,5 @@
 /**
- *  Copyright (C) 2023 3D Repo Ltd
+ *  Copyright (C) 2026 3D Repo Ltd
  *
  *  This program is free software: you can redistribute it and/or modify
  *  it under the terms of the GNU Affero General Public License as
@@ -17,20 +17,11 @@
 
 import { Checkbox as CheckboxBase } from '@mui/material';
 import styled from 'styled-components';
-import EyeDisabledIcon from '@assets/icons/outlined/eye_disabled-outlined.svg';
 
-
-export const Checkbox = styled(CheckboxBase)`
-	margin-left: auto;
-	margin-right: 0;
-`;
-
-export const EyeCheckbox = styled(Checkbox)`
-	&, &.Mui-checked {
-		color: ${({ theme }) => theme.palette.secondary.main};
-	}
-`;
-
-export const IndeterminateEye = styled(EyeDisabledIcon)`
-	color: ${({ theme }) => theme.palette.base.light};
+export const Checkbox = styled(CheckboxBase)<{ disabled?: boolean }>`
+	margin: 0 auto;
+	padding: 0;
+	${({ disabled }) => disabled && `
+		opacity: 0.4;
+	`}
 `;

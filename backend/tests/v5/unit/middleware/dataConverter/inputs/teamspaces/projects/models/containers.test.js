@@ -72,7 +72,7 @@ const testCanDeleteContainer = () => {
 	describe.each([
 		['Container that is not a submodel', { params: { teamspace: '123', project: '234', container: '123' } }, true],
 		['Container that is a submodel', { params: { teamspace: '123', project: '234', container: subModelContainer } }, false, false],
-		['Invalid params', { }, false, true],
+		['Invalid params', {}, false, true],
 	])('Can delete container', (desc, req, success, invalidArguments) => {
 		test(`${desc} ${success ? 'should call next()' : `should respond with ${invalidArguments ? 'invalidArguments' : 'containerIsSubModel'}`}`, async () => {
 			const mockCB = jest.fn();
@@ -153,11 +153,12 @@ const testValidateNewRevisionData = () => {
 		['Request with unsupported model file', 'ts', container, standardBody, true, false, false, templates.unsupportedFileFormat],
 		['Request with insufficient quota', 'noQuota', container, standardBody, false, false, false, templates.quotaLimitExceeded],
 		['Request with no body', 'ts', container, {}, false, false, false, templates.invalidArguments],
-		['Request with just tag', 'ts', container, { tag: 'dkf_j-d' }],
+		['Request with just tag', 'ts', container, { tag: 'dkf_j-d.' }],
 		['Request with tag that is not alphanumeric', 'ts', container, { tag: '1%2%3' }, false, false, false, templates.invalidArguments],
 		['Request with no file', 'ts', container, { tag: 'drflgdf' }, false, true, false, templates.invalidArguments],
 		['Request with an empty file', 'ts', container, { tag: 'drflgdf' }, false, false, true, templates.invalidArguments],
 		['Request with duplicate tag', 'ts', container, { tag: 'duplicate' }, false, false, false, templates.invalidArguments],
+		['Request with invalid tag', 'ts', container, { tag: 'dkf_j-d.|' }, false, false, false, templates.invalidArguments],
 		['Request with invalid timezone', 'ts', container, { tag: 'drflgdf', timezone: 'abc' }, false, false, false, templates.invalidArguments],
 		['Request with invalid type timezone', 'ts', container, { tag: 'drflgdf', timezone: 123 }, false, false, false, templates.invalidArguments],
 		['Request with null timezone', 'ts', container, { tag: 'drflgdf', timezone: null }, false, false, false, templates.invalidArguments],
@@ -178,7 +179,7 @@ const testValidateNewRevisionData = () => {
 			...extraTests,
 		])(`Check new revision data (${internal ? 'internal' : 'external'})`, (desc, ts, cont, bodyContent, badFile, noFile, emptyFile, error) => {
 			test(`${desc} should ${error ? `fail with ${error.code}` : ' succeed and next() should be called'}`, async () => {
-				const mockCB = jest.fn(() => {});
+				const mockCB = jest.fn(() => { });
 				UserModels.getUserByEmail.mockImplementation((email) => {
 					if (email !== userEmail) {
 						return Promise.reject(email === failTriggerEmail ? templates.unknown : templates.userNotFound);
@@ -207,17 +208,20 @@ const testValidateNewRevisionData = () => {
 					expect(mockCB).toHaveBeenCalledTimes(1);
 
 					const owner = unknownUser ? expect.any(String) : username;
-					expect(req.body).toEqual({ lod: 0,
+					expect(req.body).toEqual({
+						lod: 0,
 						importAnimations: true,
 						...bodyContent,
-						owner });
+						owner,
+					});
 
 					if (unknownUser) {
 						expect(UserProcessor.createNewUserRecord).toHaveBeenCalledTimes(1);
 						expect(UserProcessor.createNewUserRecord).toHaveBeenCalledWith({
 							email: originalBody.owner,
 							id: expect.any(String),
-							name: originalBody.owner });
+							name: originalBody.owner,
+						});
 					} else {
 						expect(UserProcessor.createNewUserRecord).not.toHaveBeenCalled();
 					}

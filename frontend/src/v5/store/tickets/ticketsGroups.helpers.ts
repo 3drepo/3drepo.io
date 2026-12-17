@@ -30,30 +30,41 @@ const overrideWithGroups = (groups: Record<string, Group>) => (override: GroupOv
 export const createStateWithGroup = (state: ViewpointState, groups: Record<string, Group>) => {
 	const stateToReturn = { ...state };
 
-	if (state.colored) {
-		stateToReturn.colored = stateToReturn.colored.map(overrideWithGroups(groups));
-	}
+	const groupFields = ['colored', 'selected', 'transformed', 'hidden', 'shown'];
 
-	if (state.transformed) {
-		stateToReturn.transformed = stateToReturn.transformed.map(overrideWithGroups(groups));
-	}
-
-	if (state.hidden) {
-		stateToReturn.hidden = stateToReturn.hidden.map(overrideWithGroups(groups));
-	}
+	groupFields.forEach((field) => {
+		if (state[field]) {
+			stateToReturn[field] = stateToReturn[field].map(overrideWithGroups(groups));
+		}
+	});
 
 	return stateToReturn;
 };
 
 /* eslint-disable no-param-reassign */
 const createPropertiesWithGroups = (properties, groups) => Object.keys(properties).reduce((partialProps, key) => {
+	partialProps[key] = properties[key];
+
 	if (properties[key]?.state) {
 		partialProps[key] = {
 			...properties[key],
 			state: createStateWithGroup(properties[key].state, groups),
 		};
-	} else {
-		partialProps[key] = properties[key];
+	} 
+	
+	if (properties[key]?.camera?.zoomTo) {
+		partialProps[key] = {
+			...partialProps[key],
+			camera: {
+				...partialProps[key].camera,
+				zoomTo: properties[key].camera.zoomTo.flatMap((obj) => {
+					if (!groups[obj.group]) {
+						return [];
+					}
+					return groups[obj.group].objects;
+				}),
+			},
+		};
 	}
 
 	return partialProps;

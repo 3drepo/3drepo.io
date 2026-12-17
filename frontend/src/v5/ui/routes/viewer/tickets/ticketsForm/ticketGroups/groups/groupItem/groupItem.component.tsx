@@ -17,14 +17,14 @@
 
 import ShowIcon from '@assets/icons/outlined/eye-outlined.svg';
 import DeleteIcon from '@assets/icons/outlined/delete-outlined.svg';
-import { Group, GroupOverride } from '@/v5/store/tickets/tickets.types';
+import { Group, GroupOverride, OverrideType } from '@/v5/store/tickets/tickets.types';
 import { useContext, useEffect } from 'react';
 import { DialogsActionsDispatchers } from '@/v5/services/actionsDispatchers';
 import { formatMessage } from '@/v5/services/intl';
 import { FormattedMessage } from 'react-intl';
 import { GroupIconComponent } from '@/v5/ui/routes/viewer/groups/groupItem/groupIcon/groupIcon.component';
 import { TicketButton } from '@/v5/ui/routes/viewer/tickets/ticketButton/ticketButton.styles';
-import { TicketsCardHooksSelectors } from '@/v5/services/selectorsHooks';
+import { TemplatesPermissionsHooksSelectors, TicketsCardHooksSelectors } from '@/v5/services/selectorsHooks';
 import { CircularProgress, Tooltip } from '@mui/material';
 import { isString } from 'lodash';
 import EditIcon from '@assets/icons/outlined/edit-outlined.svg';
@@ -39,28 +39,32 @@ import {
 	Name,
 	GroupsCount,
 } from './groupItem.styles';
-import { GroupToggle } from '../../groupToggle/groupToggle.component';
+import { GroupOverrideAction } from '../../groupOverrideAction/groupOverrideAction.component';
 import { TicketGroupsContext } from '../../ticketGroupsContext';
+import { TicketGroupsColouredContext } from '../../ticketGroupsColouredContext';
 import { RgbArray, rgbToHex } from '@/v5/helpers/colors.helper';
+import { TicketContext } from '../../../../ticket.context';
 
-type GroupProps = { override: GroupOverride, index: number };
-export const GroupItem = ({ override, index }: GroupProps) => {
+type GroupProps = { override: GroupOverride };
+export const GroupItem = ({ override }: GroupProps) => {
 	const dispatch = useDispatch();
 	const {
 		groupType,
-		highlightedIndex,
-		setHighlightedIndex,
-		clearHighlightedIndex,
-		getGroupIsChecked,
-		setGroupIsChecked,
+		onOverrideAction,
+		highlightedKey,
+		setHighlightedKey,
 		deleteGroup,
 		editGroup,
 	} = useContext(TicketGroupsContext);
-	const isAdmin = !TicketsCardHooksSelectors.selectReadOnly();
-	const { group, color, opacity } = override;
-	const checked = getGroupIsChecked(index);
-	const isHidden = groupType === 'hidden';
-	const isHighlighted = highlightedIndex === index;
+	const { getGroupIsChecked } = useContext(TicketGroupsColouredContext);
+	const { containerOrFederation } = useContext(TicketContext);
+	const templateId = TicketsCardHooksSelectors.selectSelectedTemplateId();
+	const readOnly = !TemplatesPermissionsHooksSelectors.selectHasDefaultEditPermissionForTemplate(containerOrFederation, templateId);
+	const { group, color, opacity, key } = override;
+	const checked = getGroupIsChecked(key);
+
+	const isHidden = groupType === OverrideType.HIDDEN;
+	const isHighlighted = highlightedKey === key;
 
 	const sharedIds = convertToV4GroupNodes(group as Group).flatMap(({ shared_ids }) => shared_ids);
 	const objectsCount = useSelector((state) => selectNumNodesByMeshSharedIdsArray(state, sharedIds));
@@ -78,14 +82,14 @@ export const GroupItem = ({ override, index }: GroupProps) => {
 				id: 'deleteModal.groups.message',
 				defaultMessage: 'By deleting this group your data will be lost permanently and will not be recoverable.',
 			}),
-			onClickConfirm: () => deleteGroup(index),
+			onClickConfirm: () => deleteGroup(key),
 			confirmLabel: formatMessage({ id: 'deleteModal.groups.confirmButton', defaultMessage: 'Delete Group' }),
 		});
 	};
 
 	const handleClick = (e) => {
 		preventPropagation(e);
-		setHighlightedIndex(index);
+		setHighlightedKey(key);
 	};
 
 	const isolateGroup = (e) => {
@@ -94,14 +98,11 @@ export const GroupItem = ({ override, index }: GroupProps) => {
 		dispatch(TreeActions.isolateNodesBySharedIds(objects));
 	};
 
-	const onEditGroup = () => editGroup(index);
+	const onEditGroup = () => editGroup(key);
 
-	const handleToggleClick = (e) => {
+	const handleGroupAction = (e) => {
 		preventPropagation(e);
-		setGroupIsChecked(index, !checked);
-		if (isHidden && !checked && isHighlighted) {
-			clearHighlightedIndex();
-		}
+		onOverrideAction([key]);
 	};
 
 	const alphaColor = (color || [255, 255, 255]).concat(opacity) as RgbArray;
@@ -111,7 +112,7 @@ export const GroupItem = ({ override, index }: GroupProps) => {
 		const objects = convertToV4GroupNodes(group as Group);
 		dispatch(TreeActions.clearCurrentlySelected());
 		dispatch(TreeActions.showNodesBySharedIds(objects));
-		const selectionColor = isHidden ? [255, 255, 255] : color;
+		const selectionColor = color;
 		dispatch(TreeActions.selectNodesBySharedIds(objects, selectionColor?.map((c) => c / 255)));
 	};
 
@@ -143,7 +144,7 @@ export const GroupItem = ({ override, index }: GroupProps) => {
 					</GroupsCount>
 				</NameContainer>
 				<Buttons>
-					{isAdmin && (
+					{!readOnly && (
 						<TicketButton variant="error" onClick={handleDeleteGroup}>
 							<DeleteIcon />
 						</TicketButton>
@@ -159,9 +160,9 @@ export const GroupItem = ({ override, index }: GroupProps) => {
 					</Tooltip>
 				</Buttons>
 			</Headline>
-			<GroupToggle
+			<GroupOverrideAction
 				checked={checked}
-				onClick={handleToggleClick}
+				onClick={handleGroupAction}
 			/>
 		</Container>
 	);

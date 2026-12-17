@@ -16,6 +16,13 @@
  */
 
 import { ITemplate, PropertyDefinition, TemplateModule } from './tickets.types';
+import { TicketBaseKeys } from '@/v5/ui/routes/viewer/tickets/tickets.constants';
+
+export const templateAlreadyFetched = (template: ITemplate) => {
+	if (!template) return false;
+	const fetchedProperties: string[] = Object.values(TicketBaseKeys);
+	return fetchedProperties.some((prop) => Object.keys(template).includes(prop));
+};
 
 const removeHiddenProperties = (properties: PropertyDefinition[] = []) => (
 	properties.filter(({ hiddenOnUI }) => !hiddenOnUI)
@@ -44,3 +51,34 @@ export const removeHiddenPropertiesFromTemplates = (templates: ITemplate[]) => t
 
 	return parsedTemplate;
 });
+
+const getPropertyDefault = ({ type, default: defaultValue }: PropertyDefinition) => {
+	if (defaultValue != null) return defaultValue;
+	switch (type) {
+		case 'manyOf':
+		case 'tags': return [];
+		case 'boolean': return false;
+		case 'text':
+		case 'longText':
+		case 'oneOf': return '';
+		default: return null;
+	}
+};
+
+export const templatePropertiesToTicketProperties = (properties = []) => (
+	properties.reduce(
+		(ticketProperties, prop) => ({
+			...ticketProperties,
+			[prop.name]: prop.default ?? getPropertyDefault(prop),
+		}),
+		{},
+	)
+);
+
+export const getTemplatePropertiesDefinitions = (template: Partial<ITemplate>): PropertyDefinition[] => {
+	if (!template) return [];
+	return [
+		...(template.properties || []).map((property) => ({ ...property, name: `properties.${property.name}` })),
+		...(template.modules || []).flatMap((module) => (module.properties || []).map((property) => ({ ...property, name: `modules.${module.type || module.name}.${property.name}` }))),
+	];
+};
