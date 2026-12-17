@@ -14,98 +14,34 @@
  *  You should have received a copy of the GNU Affero General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import { useState, useEffect, useCallback, CSSProperties } from 'react';
+import { useEffect } from 'react';
 import Konva from 'konva';
-import { isEmpty } from 'lodash';
-
 import { MODES } from '../../../markupStage/markupStage.helpers';
-import { EditableText } from '../../editableText/editableText.component';
 
 interface IProps {
 	selected: string;
 	mode: string;
 	stage: Konva.Stage;
 	layer: Konva.Layer;
-	boxRef?: any;
-	fontSize: number;
-	size?: number;
-	color: string;
-	onRefreshDrawingLayer?: () => void;
-	onAddNewText: (position, text: string, width: number, updateState?: boolean) => void;
+	disabled?: boolean;
+	onStartText: (position: { x: number, y: number }) => void;
 }
 
-export const TypingHandler = ({
-	selected, mode, stage, layer, boxRef, fontSize, size, color, onRefreshDrawingLayer, onAddNewText
-}: IProps) => {
-	const [visible, setVisible] = useState<boolean>(false);
-	const [offset, setOffset] = useState<CSSProperties>({});
-	const [positionLocked, setPositionLocked] = useState<boolean>(false);
-	const [maxSizes, setMaxSizes] = useState({ maxWidth: 0, maxHeight: 0 });
-
+export const TypingHandler = ({ selected, mode, stage, layer, disabled, onStartText }: IProps) => {
 	useEffect(() => {
-		if (stage && mode === MODES.TEXT && !visible && !positionLocked && !selected) {
-			stage.on('mousemove touchmove', handleMouseMove);
-			stage.on('click touchstart', handleClick);
+		if (!stage || !layer || disabled || mode !== MODES.TEXT || selected) return;
 
-			return () => {
-				stage.off('mousemove touchmove', handleMouseMove);
-				stage.off('click touchstart', handleClick);
-			};
-		}
-	}, [mode, stage, positionLocked, selected]);
-
-	const setTextPosition = () => {
-		let left = 0, top = 0;
-		if (stage && layer) {
+		const handleClick = () => {
 			const position = stage.getPointerPosition();
-			left = position.x - layer.x();
-			top = position.y - layer.y();
-		}
-		setOffset({ top, left });
-		const { width, height } = stage.attrs;
-		setMaxSizes({
-			maxWidth: width - left,
-			maxHeight: height - top,
-		});
-	};
+			if (position) {
+				onStartText({ x: position.x - layer.x(), y: position.y - layer.y() });
+			}
+		};
+		stage.on('click touchstart', handleClick);
+		return () => {
+			stage.off('click touchstart', handleClick);
+		};
+	}, [mode, stage, layer, disabled, selected, onStartText]);
 
-	const handleMouseMove = () => {
-		if (!positionLocked) {
-			setTextPosition();
-		}
-	};
-
-	useEffect(() => {
-		if (!isEmpty(boxRef) && !isEmpty(offset) && onRefreshDrawingLayer) {
-			boxRef.x(Number(offset.left) - Math.max(3, size));
-			boxRef.y(Number(offset.top) - Math.max(3, size));
-			onRefreshDrawingLayer();
-		}
-	}, [offset]);
-
-	const handleClick = useCallback(() => {
-		setTextPosition();
-		setVisible(true);
-		setPositionLocked(true);
-	}, []);
-
-	const onTextChange = (newText: string, width: number) => {
-		onAddNewText({ x: offset.left, y: offset.top }, newText, width);
-		setVisible(false);
-		setPositionLocked(false);
-	};
-
-	if (!visible) return null;
-
-	return (
-		<EditableText
-			onAddText={onTextChange}
-			styles={{
-				...offset,
-				color,
-				fontSize: `${fontSize}px`,
-				...maxSizes,
-			}}
-		/>
-	);
+	return null;
 };
