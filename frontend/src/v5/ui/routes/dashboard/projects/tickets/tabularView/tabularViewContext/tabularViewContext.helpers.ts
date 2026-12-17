@@ -19,7 +19,7 @@ import { ITemplate, PropertyTypeDefinition } from '@/v5/store/tickets/tickets.ty
 import { compact } from 'lodash';
 import { BaseProperties, IssueProperties } from '@/v5/ui/routes/viewer/tickets/tickets.constants';
 import { TableColumn } from '@controls/resizableTableContext/resizableTableContext';
-import { getTemplatePropertiesDefinitions } from '@/v5/store/tickets/tickets.helpers';
+import { getTemplatePropertiesDefinitions } from '@/v5/store/tickets/ticketsTemplates.helpers';
 
 const TABLE_COLUMNS_INVALID_PROPERTIES = ['view', 'image', 'imageList', 'coords'];
 const TABLE_COLUMNS_DEFAULT_PROPERTIES = ['id', 'modelName', BaseProperties.TITLE];
