@@ -36,7 +36,7 @@ import { MarkupTextDraft, MarkupTextEditor } from '../components/editableText/ma
 import { MarkupTextTransformer, TEXT_EDITOR_TRANSFORMER_NAME } from '../components/editableText/markupTextTransformer.component';
 import { TypingHandler } from '../components/drawingAction/typingAction/typingHandler.component';
 import { Indicator } from '../components/drawingAction/indicator/indicator.component';
-import { getNewDrawnLine, getNewShape, getNewText, ELEMENT_TYPES, MODES } from './markupStage.helpers';
+import { getNewDrawnLine, getNewShape, getNewText, ELEMENT_TYPES, MODES, PRESERVE_TEXT_EDIT_ATTRIBUTE } from './markupStage.helpers';
 import { Stage, StageContainer } from './markupStage.styles';
 
 declare const Konva;
@@ -145,15 +145,30 @@ const BaseMarkupStage = ({
 
 	const handleTextEditorCommit = useCallback((event?: MouseEvent | TouchEvent) => {
 		const stage = stageRef.current;
+		if (event?.target instanceof Element && event.target.closest(`[${PRESERVE_TEXT_EDIT_ATTRIBUTE}]`)) return;
 		if (event && stage?.container().contains(event.target)) {
 			const pointer = stage.getPointerPosition();
 			const target = pointer && stage.getIntersection(pointer);
 			if (target?.findAncestor(`.${TEXT_EDITOR_TRANSFORMER_NAME}`, true)) return;
 		}
 		commitText();
-	}, [commitText]);
+		// Committed text can't be edited, so it shouldn't stay selected (movable) either.
+		onSelectedObjectNameChange('');
+	}, [commitText, onSelectedObjectNameChange]);
 
 	const focusTextEditor = useCallback(() => textInputRef.current?.focus(), []);
+
+	useEffect(() => {
+		if (!textDraftRef.current) return;
+		updateTextDraft({ color });
+		focusTextEditor();
+	}, [color]);
+
+	useEffect(() => {
+		if (!textDraftRef.current) return;
+		updateTextDraft({ fontSize });
+		focusTextEditor();
+	}, [fontSize]);
 
 	const clearCanvas = useCallback(() => {
 		if (!layerRef.current || !drawingLayerRef.current || !stageRef.current) {

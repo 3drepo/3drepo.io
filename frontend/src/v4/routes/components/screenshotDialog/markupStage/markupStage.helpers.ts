@@ -24,6 +24,9 @@ export const MODES = {
 	CALLOUT: 'callout',
 };
 
+// Clicking inside elements with this attribute keeps the markup text editor open.
+export const PRESERVE_TEXT_EDIT_ATTRIBUTE = 'data-preserve-text-edit';
+
 export const ELEMENT_TYPES = {
 	TEXT: 'text',
 	SHAPE: 'shape',

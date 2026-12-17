@@ -18,6 +18,7 @@
 import { ViewerIconContainer } from '@assets/icons/viewer/viewerIconContainer.styles';
 import { Button } from '@controls/button';
 import styled from 'styled-components';
+import { PRESERVE_TEXT_EDIT_ATTRIBUTE } from '@/v4/routes/components/screenshotDialog/markupStage/markupStage.helpers';
 
 export const Toolbar = styled.div`
 	background-color: ${({ theme }) => theme.palette.primary.contrast};
@@ -41,6 +42,10 @@ export const Toolbar = styled.div`
 		align-items: center;
 		justify-content: space-evenly;
 	}
+`;
+
+export const TextStyleControls = styled.div.attrs({ [PRESERVE_TEXT_EDIT_ATTRIBUTE]: '' } as Record<string, string>)`
+	display: contents;
 `;
 
 export const Divider = styled.div`

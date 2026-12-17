@@ -26,7 +26,7 @@ import ResetIcon from '@assets/icons/outlined/cross-outlined.svg';
 import SaveIcon from '@assets/icons/outlined/save-outlined.svg';
 import { CanvasHistoryActionsDispatchers } from '@/v5/services/actionsDispatchers';
 import { CanvasHistoryHooksSelectors } from '@/v5/services/selectorsHooks';
-import { Divider, SaveButton, Toolbar } from './markupToolbar.styles';
+import { Divider, SaveButton, TextStyleControls, Toolbar } from './markupToolbar.styles';
 import { ToolbarButton } from './toolbarButton/toolbarButton.component';
 import { ICalloutType, IFontSize, IMode, IShapeType, IStrokeWidth } from '../imageMarkup.types';
 import { MODES } from '@/v4/routes/components/screenshotDialog/markupStage/markupStage.helpers';
@@ -78,9 +78,13 @@ export const MarkupToolbar = ({
 
 	return (
 		<Toolbar>
-			<ColorButton value={color} onChange={onColorChange} />
+			<TextStyleControls>
+				<ColorButton value={color} onChange={onColorChange} />
+			</TextStyleControls>
 			<StrokeWidthButton value={strokeWidth} onChange={onStrokeWidthChange} />
-			<FontSizeButton value={fontSize} onChange={onFontSizeChange} />
+			<TextStyleControls>
+				<FontSizeButton value={fontSize} onChange={onFontSizeChange} />
+			</TextStyleControls>
 			<Divider />
 			<ToolbarButton
 				Icon={DrawIcon}
