@@ -202,7 +202,7 @@ const runTest = () => {
 
 		test('should keep sending the remaining emails if one of them fails', async () => {
 			Mailer.sendEmail.mockImplementation((template, to) => {
-				if (to === activeInvitations[5]._id) {
+				if (to === activeInvitations[5]._id || to === user2.basicData.email) {
 					throw new Error(generateRandomString());
 				}
 			});
