@@ -22,12 +22,12 @@ const TEMPLATE_PATH = `${__dirname}/html/inviterReminder.html`;
 
 const dataSchema = Yup.object({
 	teamspace: Yup.string().required(),
-	inviteeEmail: Yup.string().required(),
+	invitee: Yup.string().required(),
 }).required(true);
 
 const InviterReminderTemplate = {};
 
-InviterReminderTemplate.subject = ({ inviteeEmail }) => `Invitation to ${inviteeEmail} expires tomorrow`;
+InviterReminderTemplate.subject = ({ invitee }) => `Invitation to ${invitee} expires tomorrow`;
 
 InviterReminderTemplate.html = generateTemplateFn(dataSchema, TEMPLATE_PATH);
 

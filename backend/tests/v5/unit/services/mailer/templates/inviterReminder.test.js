@@ -25,13 +25,13 @@ const testHtml = () => {
 	describe('get inviterReminder template html', () => {
 		const standardData = {
 			teamspace: generateRandomString(),
-			inviteeEmail: generateRandomString(),
+			invitee: generateRandomString(),
 		};
 
 		describe.each([
 			['data is undefined', undefined],
 			['teamspace is undefined', { ...standardData, teamspace: undefined }],
-			['inviteeEmail is undefined', { ...standardData, inviteeEmail: undefined }],
+			['invitee is undefined', { ...standardData, invitee: undefined }],
 		])('Error checking ', (desc, data) => {
 			test(`should throw an error if ${desc}`, async () => {
 				await expect(inviterReminder.html(data)).rejects.toThrow();
@@ -49,8 +49,8 @@ const testHtml = () => {
 const testSubject = () => {
 	describe('Email subject', () => {
 		test('Should return the subject title as expected', () => {
-			const inviteeEmail = generateRandomString();
-			expect(inviterReminder.subject({ inviteeEmail })).toEqual(`Invitation to ${inviteeEmail} expires tomorrow`);
+			const invitee = generateRandomString();
+			expect(inviterReminder.subject({ invitee })).toEqual(`Invitation to ${invitee} expires tomorrow`);
 		});
 	});
 };

@@ -18,15 +18,15 @@
 const Path = require('path');
 const { v5Path } = require('../../../interop');
 
-const { getUserByUsername } = require(`${v5Path}/models/users`);
+const { getUsersByQuery } = require(`${v5Path}/models/users`);
 const { ADMIN_DB } = require(`${v5Path}/handler/db.constants`);
-const { find } = require(`${v5Path}/handler/db`);
+const { aggregate } = require(`${v5Path}/handler/db`);
 const { sendEmail } = require(`${v5Path}/services/mailer`);
 const { templates } = require(`${v5Path}/services/mailer/mailer.constants`);
 const { logger } = require(`${v5Path}/utils/logger`);
 
 const INVITATIONS_COL = 'invitations';
-const EXPIRATION_DAYS = 7;
+const DEFAULT_EXPIRATION_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const sendEmailToUser = async (template, to, data) => {
@@ -39,84 +39,88 @@ const sendEmailToUser = async (template, to, data) => {
 	}
 };
 
-const getDaysLeft = (invitedAt) => {
-	const expiresAt = new Date(invitedAt).getTime() + EXPIRATION_DAYS * DAY_MS;
+const getDaysLeft = (invitedAt, expirationDays) => {
+	const expiresAt = new Date(invitedAt).getTime() + expirationDays * DAY_MS;
 	return Math.ceil((expiresAt - Date.now()) / DAY_MS);
 };
 
-const sendEmailsToInvitees = async (invitations, teamspace) => {
-	let emailsSent = 0;
-	const inviterList = [];
+const sendEmailToInvitee = async ({ teamspace, invitee, daysToExpire }) => {
+	const sent = await sendEmailToUser(templates.INVITEE_REMINDER.name, invitee,
+		{ teamspace, firstName: invitee, daysToExpire });
 
-	await Promise.all(invitations.map(async (invitation) => {
-		const { _id: inviteeEmail, teamSpaces } = invitation;
-		const { invitedAt, invitedBy } = teamSpaces[0];
+	if (sent) {
+		logger.logInfo(`Sent reminder email to invitee ${invitee} for teamspace ${teamspace}`);
+	}
+};
 
-		if (invitedAt && invitedBy) {
-			const daysToExpire = getDaysLeft(invitedAt);
+const sendEmailsToInviters = async (inviterMap) => {
+	const inviters = await getUsersByQuery(
+		{ user: { $in: [...inviterMap.keys()] } },
+		{ user: 1, 'customData.email': 1, 'customData.firstName': 1 },
+	);
 
-			if (daysToExpire <= 0) {
-				return;
-			}
+	const inviterDataMap = new Map(inviters.map((u) => [u.user, u.customData]));
 
-			if (daysToExpire === 1) {
-				inviterList.push({ invitedBy, inviteeEmail });
-			}
+	await Promise.all([...inviterMap.entries()].map(async ([user, invitees]) => {
+		const inviter = inviterDataMap.get(user);
+		if (!inviter) {
+			logger.logWarning(`Inviter ${user} not found`);
+			return;
+		}
 
-			const sent = await sendEmailToUser(templates.INVITEE_REMINDER.name, inviteeEmail,
-				{ teamspace, firstName: inviteeEmail, daysToExpire });
+		const { email, firstName } = inviter;
+		await Promise.all(invitees.map(async ({ invitee, teamspace }) => {
+			const sent = await sendEmailToUser(templates.INVITER_REMINDER.name, email,
+				{ teamspace, firstName, invitee });
 
 			if (sent) {
-				emailsSent++;
+				logger.logInfo(`Sent reminder email to inviter ${user} for teamspace ${teamspace} and invitee ${invitee}`);
 			}
-		}
+		}));
 	}));
-
-	logger.logInfo(`Sent ${emailsSent} emails to invitees`);
-	return inviterList;
 };
 
-const sendEmailsToInviters = async (inviterList, teamspace) => {
-	let emailsSent = 0;
+const getPendingInvitations = (teamspace, expirationDays) => {
+	const expirationDate = new Date(Date.now() - expirationDays * DAY_MS);
 
-	const uniqueInviterIds = new Set(inviterList.map(({ invitedBy }) => invitedBy));
-	const inviters = await Promise.all([...uniqueInviterIds].map(async (id) => {
-		try {
-			const { customData } = await getUserByUsername(id, { 'customData.email': 1, 'customData.firstName': 1 });
-			return [id, customData];
-		} catch {
-			logger.logError(`Could not find inviter ${id}`);
-			return undefined;
-		}
-	}));
+	return aggregate(ADMIN_DB, INVITATIONS_COL, [
+		{ $unwind: '$teamSpaces' },
+		{ $match: {
+			'teamSpaces.invitedAt': { $gt: expirationDate },
+			'teamSpaces.invitedBy': { $exists: true },
+			...(teamspace && { 'teamSpaces.teamspace': teamspace }),
+		} },
+		{ $project: {
+			_id: 0,
+			teamspace: '$teamSpaces.teamspace',
+			invitee: '$_id',
+			invitedBy: '$teamSpaces.invitedBy',
+			invitedAt: '$teamSpaces.invitedAt',
+		} },
+	]);
+};
 
-	const invitersData = new Map(inviters.filter(Boolean));
+const run = async (teamspaceArg, expirationDaysArg = DEFAULT_EXPIRATION_DAYS) => {
+	const invitations = await getPendingInvitations(teamspaceArg, expirationDaysArg);
+	const inviterMap = new Map();
 
-	await Promise.all(inviterList.map(async ({ invitedBy, inviteeEmail: invitee }) => {
-		const inviterData = invitersData.get(invitedBy);
+	await Promise.all(invitations.map(async ({ teamspace, invitee, invitedBy, invitedAt }) => {
+		const daysToExpire = getDaysLeft(invitedAt, expirationDaysArg);
 
-		if (inviterData) {
-			const emailSent = await sendEmailToUser(templates.INVITER_REMINDER.name, inviterData.email,
-				{ teamspace, firstName: inviterData.firstName, inviteeEmail: invitee });
-
-			if (emailSent) {
-				emailsSent++;
+		if (daysToExpire === 1) {
+			if (!inviterMap.has(invitedBy)) {
+				inviterMap.set(invitedBy, []);
 			}
+
+			inviterMap.get(invitedBy).push({ invitee, teamspace });
 		}
+
+		await sendEmailToInvitee({ teamspace, invitee, daysToExpire });
 	}));
 
-	logger.logInfo(`Sent ${emailsSent} emails to inviters`);
-};
-
-const sendReminders = async (teamspace) => {
-	const invitations = await find(ADMIN_DB, INVITATIONS_COL, { 'teamSpaces.teamspace': teamspace }, { 'teamSpaces.$': 1 });
-	const inviterList = await sendEmailsToInvitees(invitations, teamspace);
-	await sendEmailsToInviters(inviterList, teamspace);
-};
-
-const run = async (teamspace) => {
-	logger.logInfo(`Checking pending invitations for ${teamspace}`);
-	await sendReminders(teamspace);
+	if (inviterMap.size > 0) {
+		await sendEmailsToInviters(inviterMap);
+	}
 };
 
 const genYargs = /* istanbul ignore next */ (yargs) => {
@@ -126,13 +130,18 @@ const genYargs = /* istanbul ignore next */ (yargs) => {
 		{
 			describe: 'teamspace to check',
 			type: 'string',
-			demandOption: true,
+			demandOption: false,
+		}).option('expirationDays',
+		{
+			describe: 'number of days before invitation expires',
+			type: 'number',
+			demandOption: false,
 		});
 
 	return yargs.command(commandName,
 		'Remind invitees and inviters about pending invitations in a teamspace',
 		argsSpec,
-		({ teamspace }) => run(teamspace));
+		({ teamspace, expirationDays }) => run(teamspace, expirationDays));
 };
 
 module.exports = {
