@@ -25,7 +25,8 @@ import { selectPropertyFetched } from '@/v5/store/tickets/tickets.selectors';
 import { getState } from '@/v5/helpers/redux.helpers';
 import { NONE_OPTION } from '@/v5/store/tickets/ticketsGroups.helpers';
 import { useSearchParam } from '@/v5/ui/routes/useSearchParam';
-import { getTemplatePropertiesDefinitions, groupByProperties } from '@/v5/store/tickets/tickets.helpers';
+import { groupByProperties } from '@/v5/store/tickets/tickets.helpers';
+import { getTemplatePropertiesDefinitions } from '@/v5/store/tickets/ticketsTemplates.helpers';
 
 export interface TabularViewContextProps {
 	getPropertyType: (name: string) => PropertyTypeDefinition;

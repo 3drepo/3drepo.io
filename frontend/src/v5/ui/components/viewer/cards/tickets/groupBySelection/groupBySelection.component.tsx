@@ -25,7 +25,8 @@ import { TicketsFiltersSearchInput, TicketsFiltersModalItem } from '../../cardFi
 import GroupByIcon from '@assets/icons/viewer/grouped_list.svg';
 import ClearCircleIcon from '@assets/icons/controls/clear_circle.svg';
 import { TicketsCardHooksSelectors } from '@/v5/services/selectorsHooks';
-import { getTemplatePropertiesDefinitions, groupByProperties } from '@/v5/store/tickets/tickets.helpers';
+import { groupByProperties } from '@/v5/store/tickets/tickets.helpers';
+import { getTemplatePropertiesDefinitions } from '@/v5/store/tickets/ticketsTemplates.helpers';
 import { getPropertyLabel } from '@/v5/ui/routes/dashboard/projects/tickets/tabularView/ticketsTable.helper';
 import { uniq } from 'lodash';
 import { ActionMenuItem } from '@controls/actionMenu';
