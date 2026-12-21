@@ -218,7 +218,7 @@
 		"qs": "6.16.1",
 		"follow-redirects": "1.16.2",
 		"**/glob": "14.0.6",
-		"typedoc/minimatch": "10.2.5",
+		"typedoc/minimatch": "11.0.10",
 		"**/css-what": "8.1.0"
 	}
 }
