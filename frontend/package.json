@@ -217,7 +217,8 @@
 		"webpack-dev-middleware": "7.4.6",
 		"qs": "6.16.1",
 		"follow-redirects": "1.16.2",
-		"dpdm/glob": "14.0.2",
-		"typedoc/minimatch": "9.0.9"
+		"**/glob": "14.0.6",
+		"typedoc/minimatch": "11.0.10",
+		"**/css-what": "8.1.0"
 	}
 }
