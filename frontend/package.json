@@ -192,7 +192,7 @@
 		"stylelint-processor-styled-components": "1.10.0",
 		"ts-jest": "29.1.0",
 		"tslint": "5.18.0",
-		"typedoc": "0.25.3",
+		"typedoc": "0.28.20",
 		"typescript": "5.9.3",
 		"url-loader": "4.1.1",
 		"webpack": "5.104.1",
@@ -209,15 +209,16 @@
 		"postcss-selector-parser": "7.1.6",
 		"stylelint/**/postcss-selector-parser": "6.1.5",
 		"colord": "2.9.4",
-		"linkify-it": "6.1.0",
 		"form-data": "4.0.6",
+		"react-linkify/linkify-it": "6.1.0",
 		"uuid": "11.1.1",
 		"socket.io-parser": "4.2.7",
 		"fast-uri": "3.1.9",
 		"webpack-dev-middleware": "7.4.6",
 		"qs": "6.16.1",
 		"follow-redirects": "1.16.2",
-		"dpdm/glob": "14.0.2",
-		"typedoc/minimatch": "9.0.9"
+		"**/glob": "14.0.6",
+		"typedoc/minimatch": "11.0.10",
+		"**/css-what": "8.1.0"
 	}
 }
