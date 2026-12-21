@@ -84,11 +84,12 @@ const getPendingInvitations = (teamspace, expirationDays) => {
 	const expirationDate = new Date(Date.now() - expirationDays * DAY_MS);
 
 	return aggregate(ADMIN_DB, INVITATIONS_COL, [
+		...(teamspace ? [{ $match: { 'teamSpaces.teamspace': teamspace } }] : []),
 		{ $unwind: '$teamSpaces' },
 		{ $match: {
 			'teamSpaces.invitedAt': { $gt: expirationDate },
 			'teamSpaces.invitedBy': { $exists: true },
-			...(teamspace && { 'teamSpaces.teamspace': teamspace }),
+			...(teamspace ? { 'teamSpaces.teamspace': teamspace } : {}),
 		} },
 		{ $project: {
 			_id: 0,
