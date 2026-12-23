@@ -23,23 +23,31 @@ const { deleteMany } = require(`${v5Path}/handler/db`);
 const { logger } = require(`${v5Path}/utils/logger`);
 
 const NOTIFICATIONS_COL = 'notifications';
+const DEFAULT_MONTHS = 1;
 
-const run = async () => {
-	// the current date minus 30 days
-	const date = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+const run = async (months = DEFAULT_MONTHS) => {
+	if (!Number.isInteger(months) || months <= 0) {
+		throw new Error(`months must be a positive whole number (received: ${months})`);
+	}
+
+	const date = new Date(Date.now() - months * 30 * 24 * 60 * 60 * 1000);
 	logger.logInfo(`Removing notifications older than ${date.toISOString()}`);
 
 	await deleteMany(INTERNAL_DB, NOTIFICATIONS_COL, { timestamp: { $lt: date } });
-	logger.logInfo('Notifications older than a month have been removed');
+	logger.logInfo(`Notifications older than ${months} month(s) have been removed`);
 };
 
 const genYargs = /* istanbul ignore next */ (yargs) => {
 	const commandName = Path.basename(__filename, Path.extname(__filename));
 
 	return yargs.command(commandName,
-		'Remove all notifications older than a month',
-		() => {},
-		() => run());
+		`Remove all notifications older than the given number of months (default: ${DEFAULT_MONTHS})`,
+		(subYargs) => subYargs.option('months', {
+			type: 'number',
+			default: DEFAULT_MONTHS,
+			describe: 'Notifications older than this many months will be removed',
+		}),
+		({ months }) => run(months));
 };
 
 module.exports = {

@@ -21,8 +21,6 @@ const {
 	generateRandomString,
 } = require('../../helper/services');
 
-const { times } = require('lodash');
-
 const { src, utilScripts } = require('../../helper/path');
 
 const DBHandler = require(`${src}/handler/db`);
@@ -47,35 +45,35 @@ const generateNotification = (daysAgo) => {
 };
 
 const setupData = async () => {
-	const oldNotifications = [
-		...times(5, () => generateNotification(60)),
-		...times(5, () => generateNotification(400)),
-	];
-
-	const recentNotifications = [
+	const notifications = [
 		generateNotification(1),
 		generateNotification(10),
 		generateNotification(15),
 		generateNotification(20),
 		generateNotification(25),
+		generateNotification(35),
+		generateNotification(65),
+		generateNotification(125),
 	];
 
-	await DBHandler.insertMany(INTERNAL_DB, NOTIFICATIONS_COL, [...oldNotifications, ...recentNotifications]);
-	return [oldNotifications, recentNotifications];
+	await DBHandler.insertMany(INTERNAL_DB, NOTIFICATIONS_COL, notifications);
+	return notifications;
 };
 
 const runTest = () => {
 	describe('Remove old notifications', () => {
-		let oldNotifications;
-		let recentNotifications;
+		let notifications;
 
 		beforeAll(async () => {
 			await resetDB();
-			[oldNotifications, recentNotifications] = await setupData();
+			notifications = await setupData();
 		});
 
-		test('should remove notifications older than a month', async () => {
-			await RemoveOldNotifications.run();
+		test('should remove notifications older than 2 months if argument is provided', async () => {
+			await RemoveOldNotifications.run(2);
+
+			const recentNotifications = notifications.slice(0, 6);
+			const oldNotifications = notifications.slice(6, 8);
 
 			const remaining = await DBHandler.find(INTERNAL_DB, NOTIFICATIONS_COL, {}, { _id: 1 });
 			const remainingIds = remaining.map(({ _id }) => _id.toString());
@@ -89,11 +87,22 @@ const runTest = () => {
 			});
 		});
 
-		test('should not remove any notifications if all of them are recent', async () => {
-			await expect(RemoveOldNotifications.run()).resolves.not.toThrow();
+		test('should remove notifications older than a month if argument is not provided', async () => {
+			await RemoveOldNotifications.run();
+
+			const recentNotifications = notifications.slice(0, 5);
+			const oldNotifications = notifications.slice(5, 7);
 
 			const remaining = await DBHandler.find(INTERNAL_DB, NOTIFICATIONS_COL, {}, { _id: 1 });
-			expect(remaining.length).toBe(recentNotifications.length);
+			const remainingIds = remaining.map(({ _id }) => _id.toString());
+
+			oldNotifications.forEach(({ _id }) => {
+				expect(remainingIds).not.toContain(_id.toString());
+			});
+
+			recentNotifications.forEach(({ _id }) => {
+				expect(remainingIds).toContain(_id.toString());
+			});
 		});
 	});
 };
