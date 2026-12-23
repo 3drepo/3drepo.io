@@ -64,7 +64,7 @@ const runTest = () => {
 	describe('Remove old notifications', () => {
 		let notifications;
 
-		beforeAll(async () => {
+		beforeEach(async () => {
 			await resetDB();
 			notifications = await setupData();
 		});
@@ -103,6 +103,22 @@ const runTest = () => {
 			recentNotifications.forEach(({ _id }) => {
 				expect(remainingIds).toContain(_id.toString());
 			});
+		});
+
+		test('should fail if a non integer argument is provided', async () => {
+			await expect(RemoveOldNotifications.run('invalid')).rejects.toThrow();
+
+			const remaining = await DBHandler.find(INTERNAL_DB, NOTIFICATIONS_COL, {}, { _id: 1 });
+			const remainingIds = remaining.map(({ _id }) => _id.toString());
+			expect(remainingIds.length).toBe(notifications.length);
+		});
+
+		test('should fail if a negative integer argument is provided', async () => {
+			await expect(RemoveOldNotifications.run(-1)).rejects.toThrow();
+
+			const remaining = await DBHandler.find(INTERNAL_DB, NOTIFICATIONS_COL, {}, { _id: 1 });
+			const remainingIds = remaining.map(({ _id }) => _id.toString());
+			expect(remainingIds.length).toBe(notifications.length);
 		});
 	});
 };
