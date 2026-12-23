@@ -91,6 +91,8 @@ const testSchema = () => {
 			value = generateRandomString(22);
 		} else if (idType === idTypes.REVIT) {
 			value = generateRandomNumber();
+		} else if (idType === idTypes.DWG) {
+			value = generateRandomString();
 		}
 		return { ...values, [idType]: value };
 	}, {});
