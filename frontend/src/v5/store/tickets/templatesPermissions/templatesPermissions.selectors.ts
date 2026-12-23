@@ -26,7 +26,7 @@ import { selectMyJob } from '@/v4/modules/jobs';
 import { isCommenterRole } from '../../store.helpers';
 import { ITemplate, ITicket } from '../tickets.types';
 import { selectCurrentProjectTemplateById } from '../../projects/projects.selectors';
-import { getTemplatePropertiesDefinitions } from '../tickets.helpers';
+import { getTemplatePropertiesDefinitions } from '../ticketsTemplates.helpers';
 
 type TemplatePermissions = NonNullable<NonNullable<ITemplate['config']>['permissions']>;
 

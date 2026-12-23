@@ -265,6 +265,11 @@ export async function generateViewpoint(name = '', withScreenshot = false) {
 		generatedObject.viewpoint.transformation_groups = newTransformationsGroups;
 	}
 
+	// Remove the shown_group, it will generate a hidden_group from hiddenNodes
+	if (generatedObject.viewpoint.shown_group) {
+		delete generatedObject.viewpoint.shown_group;
+	}
+
 	if (objectInfo && (objectInfo.highlightedNodes.length > 0 || objectInfo.hiddenNodes.length > 0)) {
 		const { highlightedNodes, hiddenNodes } = objectInfo;
 
