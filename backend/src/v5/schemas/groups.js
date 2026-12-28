@@ -18,6 +18,7 @@
 const Rules = require('./rules');
 
 const Yup = require('yup');
+const { idTypes } = require('../models/metadata.constants');
 const { types } = require('../utils/helper/yup');
 
 const Group = {};
@@ -28,11 +29,16 @@ const objectEntryValidator = Yup.object().shape({
 	account: types.strings.username.required(),
 	model: types.id.required(),
 	shared_ids: Yup.array().of(types.id).min(1).optional(),
+	dwg_ids: Yup.array().of(types.strings.code).min(1).optional(),
+	revit_ids: Yup.array().of(Yup.number()).min(1).optional(),
 	ifc_guids: Yup.array().of(Yup.string().length(22)).min(1).optional(),
 }).test(
 	'Object item check',
-	'Can only contain either ifc_guids or shared_ids',
-	(value) => (value.shared_ids && !value.ifc_guids) || (!value.shared_ids && value.ifc_guids),
+	`Can only contain either ${idTypes.IFC}, ${idTypes.DWG}, ${idTypes.REVIT} or shared_ids`,
+	(value) => {
+		const idCollections = ['shared_ids', idTypes.IFC, idTypes.DWG, idTypes.REVIT];
+		return idCollections.filter((field) => value[field]).length === 1;
+	},
 );
 
 const schema = (group) => {
