@@ -22,6 +22,7 @@ export const Editor = styled.div`
 	z-index: 3;
 	transform-origin: left top;
 	line-height: 0;
+	width: max-content;
 `;
 
 export const Input = styled(TextBox)`
