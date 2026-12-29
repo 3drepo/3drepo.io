@@ -128,7 +128,7 @@
 		"styled-components": "6.5.0",
 		"three": "0.185.1",
 		"type-fest": "2.19.0",
-		"ua-parser-js": "1.0.37",
+		"ua-parser-js": "1.0.42",
 		"uuid": "11.1.1",
 		"worker-loader": "3.0.8",
 		"yup": "1.7.1",
