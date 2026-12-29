@@ -33,7 +33,7 @@ import { Shape } from '../components/shape/shape.component';
 import { SHAPE_TYPES } from '../components/shape/shape.constants';
 import { TextNode } from '../components/textNode/textNode.component';
 import { getEditorPositionStyle, MarkupTextDraft, MarkupTextEditor } from '../components/editableText/markupTextEditor.component';
-import { MarkupTextTransformer, MarkupTextTransformerRef, TEXT_EDITOR_TRANSFORMER_NAME } from '../components/editableText/markupTextTransformer.component';
+import { MarkupTextTransformer, TEXT_EDITOR_TRANSFORMER_NAME } from '../components/editableText/markupTextTransformer.component';
 import { TypingHandler } from '../components/drawingAction/typingAction/typingHandler.component';
 import { Indicator } from '../components/drawingAction/indicator/indicator.component';
 import { getNewDrawnLine, getNewShape, getNewText, ELEMENT_TYPES, MODES, PRESERVE_TEXT_EDIT_ATTRIBUTE } from './markupStage.helpers';
@@ -92,7 +92,6 @@ const BaseMarkupStage = ({
 	const [textDraft, setTextDraft] = useState<MarkupTextDraft>(null);
 	const textDraftRef = useRef<MarkupTextDraft>(null);
 	const textInputRef = useRef<HTMLDivElement>(null);
-	const textTransformerRef = useRef<MarkupTextTransformerRef>(null);
 	const [textEditorSize, setTextEditorSize] = useState({ width: 40, height: 20 });
 
 	const isErasing = mode === MODES.ERASER;
@@ -153,11 +152,6 @@ const BaseMarkupStage = ({
 			Object.assign(editor.style, getEditorPositionStyle(textDraftRef.current, layerOffset));
 		}
 	}, []);
-
-	const previewTextEditorDrag = useCallback((changes: Partial<MarkupTextDraft>) => {
-		previewTextDraft(changes);
-		if (textDraftRef.current) textTransformerRef.current?.setPosition(textDraftRef.current);
-	}, [previewTextDraft]);
 
 	const handleTextEditorCommit = useCallback((event?: MouseEvent | TouchEvent) => {
 		const stage = stageRef.current;
@@ -466,7 +460,6 @@ const BaseMarkupStage = ({
 					{canvasObjects}
 					{textDraft && (
 						<MarkupTextTransformer
-							ref={textTransformerRef}
 							element={textDraft}
 							size={textEditorSize}
 							layerOffset={{ x: layerRef.current?.x() || 0, y: layerRef.current?.y() || 0 }}
@@ -491,7 +484,6 @@ const BaseMarkupStage = ({
 					inputRef={textInputRef}
 					onResize={setTextEditorSize}
 					onChange={updateTextDraft}
-					onPreview={previewTextEditorDrag}
 					onCommit={handleTextEditorCommit}
 				/>
 			)}

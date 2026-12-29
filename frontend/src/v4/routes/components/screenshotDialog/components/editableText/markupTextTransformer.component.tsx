@@ -14,17 +14,15 @@
  *  You should have received a copy of the GNU Affero General Public License
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+
+import { useEffect, useRef, useState } from 'react';
 import Konva from 'konva';
 import { Rect, Transformer } from 'react-konva';
 import { cursorStylesEvents, useHandleBubbling } from '../drawnObjects.hooks';
 import { MarkupTextDraft } from './markupTextEditor.component';
 
 export const TEXT_EDITOR_TRANSFORMER_NAME = 'text-editor-transformer';
-
-export interface MarkupTextTransformerRef {
-	setPosition: (position: { x: number, y: number }) => void;
-}
+const DRAG_AREA_MARGIN = 12;
 
 // Konva names the transformer's draggable overdraw area 'back'.
 const isTransformerBack = (event: Konva.KonvaEventObject<Event>) => event.target.name() === 'back';
@@ -43,9 +41,9 @@ interface IProps {
 	onFinish: () => void;
 }
 
-export const MarkupTextTransformer = forwardRef<MarkupTextTransformerRef, IProps>(({
+export const MarkupTextTransformer = ({
 	element, size, layerOffset, stageSize, onChange, onPreview, onFinish,
-}, ref) => {
+}: IProps) => {
 	const rect = useRef<Konva.Rect>(null);
 	const transformer = useRef<Konva.Transformer>(null);
 	const handleBubbling = useHandleBubbling(true);
@@ -65,6 +63,12 @@ export const MarkupTextTransformer = forwardRef<MarkupTextTransformerRef, IProps
 
 	useEffect(() => {
 		transformer.current.nodes([rect.current]);
+		transformer.current.findOne<Konva.Shape>('.back').hitFunc((ctx, shape) => {
+			const inset = -(transformer.current.padding() + DRAG_AREA_MARGIN);
+			ctx.beginPath();
+			ctx.rect(inset, inset, shape.width() - inset * 2, shape.height() - inset * 2);
+			ctx.fillShape(shape);
+		});
 		transformer.current.getLayer().batchDraw();
 	}, []);
 
@@ -83,12 +87,6 @@ export const MarkupTextTransformer = forwardRef<MarkupTextTransformerRef, IProps
 	const offset = rotateBelow
 		? oppositeCorner(element.rotation || 0, size.width * (element.scaleX ?? 1), size.height * (element.scaleY ?? 1))
 		: { x: 0, y: 0 };
-	useImperativeHandle(ref, () => ({
-		setPosition: ({ x, y }) => {
-			rect.current.position({ x: x + offset.x, y: y + offset.y });
-			rect.current.getLayer().batchDraw();
-		},
-	}), [offset.x, offset.y]);
 	const getTransform = () => {
 		const node = rect.current;
 		const rotation = node.rotation() - (rotateBelow ? 180 : 0);
@@ -177,4 +175,4 @@ export const MarkupTextTransformer = forwardRef<MarkupTextTransformerRef, IProps
 			/>
 		</>
 	);
-});
+};
