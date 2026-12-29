@@ -23,15 +23,16 @@ import { EllipsisButton } from './ellipsisMenu.styles';
 
 export interface IEllipsisMenu {
 	selected?: boolean;
+	variant?: 'primary' | 'secondary' | 'viewer';
 	children: any;
 	className?: string;
 	disabled?: boolean;
 }
 
-export const EllipsisMenu = ({ selected, children, className, disabled }: IEllipsisMenu) => {
+export const EllipsisMenu = ({ selected, variant = 'primary', children, className, disabled }: IEllipsisMenu) => {
 	if (disabled) {
 		return (
-			<EllipsisButton variant={selected ? 'secondary' : 'primary'} disabled>
+			<EllipsisButton variant={variant} disabled>
 				<EllipsisIcon />
 			</EllipsisButton>
 		);
@@ -42,7 +43,7 @@ export const EllipsisMenu = ({ selected, children, className, disabled }: IEllip
 			TriggerButton={(
 				<Tooltip title={formatMessage({ id: 'ellipsisMenu.tooltip', defaultMessage: 'More options' })}>
 					<div>
-						<EllipsisButton variant={selected ? 'secondary' : 'primary'}>
+						<EllipsisButton variant={selected ? 'secondary' : variant}>
 							<EllipsisIcon />
 						</EllipsisButton>
 					</div>
