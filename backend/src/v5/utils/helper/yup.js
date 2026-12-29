@@ -26,7 +26,7 @@ const YupHelper = { validators: {}, transformer: {}, types: { strings: {} }, uti
 YupHelper.utils.stripWhen = (schema, cond) => Yup.lazy((value) => (cond(value) ? schema.strip() : schema));
 
 YupHelper.validators.alphanumeric = (yupObj, allowFullStops) => yupObj.matches(
-	allowFullStops ? /^[\w|_|.|-]*$/ : /^[\w|_|-]*$/,
+	allowFullStops ? /^[\w_.-]*$/ : /^[\w_-]*$/,
 	// eslint-disable-next-line no-template-curly-in-string
 	`\${path} can only contain alpha-numeric characters, ${allowFullStops ? 'full stops, ' : ''}hyphens or underscores`);
 

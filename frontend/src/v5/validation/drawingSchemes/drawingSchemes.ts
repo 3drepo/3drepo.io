@@ -16,7 +16,7 @@
  */
 import * as Yup from 'yup';
 import { revisionDesc } from '../containerAndFederationSchemes/validators';
-import { desc, name, alphaNumericHyphens, trimmedString, numberRange } from '../shared/validators';
+import { desc, name, alphaNumericHyphens, trimmedString, numberRange, alphaNumericHyphensDot } from '../shared/validators';
 import { formatMessage } from '@/v5/services/intl';
 import { selectRevisions } from '@/v5/store/drawings/revisions/drawingRevisions.selectors';
 import { getState } from '@/v5/helpers/redux.helpers';
@@ -93,7 +93,7 @@ export const ListItemSchema = Yup.object().shape({
 		statusCodeAndRevisionCodeMustBeUniqueMessage,
 		testCombinationIsUnique,
 	),
-	revCode: trimmedString.matches(alphaNumericHyphens,
+	revCode: trimmedString.matches(alphaNumericHyphensDot,
 		formatMessage({
 			id: 'validation.drawing.revCode.error.characters',
 			defaultMessage: 'Revision Code can only consist of letters, numbers, hyphens or underscores',

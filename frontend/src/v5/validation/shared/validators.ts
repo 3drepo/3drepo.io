@@ -70,7 +70,8 @@ export const uploadFile = Yup.mixed().nullable().test(
 	({ size }: MinFileData) => size && (size < ClientConfig.uploadSizeLimit),
 );
 
-export const alphaNumericHyphens = /^[\w-]*$/;
+export const alphaNumericHyphens = /^[\w_-]*$/;
+export const alphaNumericHyphensDot = /^[\w_.-]*$/;
 
 export const NAME_ALREADY_EXISTS_MESSAGE = formatMessage({
 	id: 'validation.model.name.alreadyExisting',

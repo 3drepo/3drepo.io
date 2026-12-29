@@ -1,6 +1,6 @@
 {
   "name": "3drepo.io",
-  "version": "5.26.7",
+  "version": "5.26.10",
   "engines": {
     "node": "24.x.x"
   },
@@ -111,17 +111,17 @@
   "resolutions": {
     "string-width": "4.2.3",
     "wrap-ansi": "6.2.0",
-    "cross-spawn": "7.0.6",
-    "engine.io": "6.6.11",
+    "cross-spawn": "7.1.1",
+    "engine.io": "6.6.13",
     "ip-address": "10.7.4",
     "micromatch": "4.0.8",
     "**/archiver-utils/glob": "14.0.2",
-    "**/archiver-utils/glob/minimatch": "11.0.1",
+    "**/archiver-utils/glob/minimatch": "11.0.7",
     "swagger-jsdoc/glob": "14.0.2",
-    "swagger-jsdoc/glob/minimatch": "11.0.1",
-    "nodemon/minimatch": "11.0.1",
+    "swagger-jsdoc/glob/minimatch": "11.0.7",
+    "nodemon/minimatch": "11.0.7",
     "body-parser": "1.20.9",
-    "ws": "8.21.3",
+    "ws": "8.23.0",
     "js-yaml": "4.3.2",
     "qs": "6.16.1",
     "axios": "1.20.0",
