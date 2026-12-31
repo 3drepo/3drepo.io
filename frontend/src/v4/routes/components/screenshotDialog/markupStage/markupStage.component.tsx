@@ -23,7 +23,7 @@ import { ceil, isEqual } from 'lodash';
 import { IFontSize, IShapeType, IMode, IStrokeWidth, ICalloutType } from '@components/shared/modalsDispatcher/templates/imagesModal/imageMarkup/imageMarkup.types';
 import { useDispatch, useSelector } from 'react-redux';
 import { CanvasHistoryActions, selectCanvasElements } from '@/v4/modules/canvasHistory';
-import { batchGroupBy } from '@/v4/modules/canvasHistory/canvasHistory.helpers';
+import { batchGroupBy, fontSizeGroup } from '@/v4/modules/canvasHistory/canvasHistory.helpers';
 import { withViewer } from '@/v4/services/viewer/viewer';
 import { COLOR } from '@/v4/styles';
 import { downloadAuthUrl } from '@/v5/helpers/download.helper';
@@ -155,6 +155,7 @@ const BaseMarkupStage = ({
 		setDraft(draft);
 		// Consecutive typing is grouped into a single undo step.
 		if ('text' in changes) batchGroupBy.start(`typing-${draft.name}`);
+		if ('fontSize' in changes) batchGroupBy.start(fontSizeGroup(draft.name, draft.fontSize));
 		recordText(draft);
 		batchGroupBy.end();
 	}, [recordText, setDraft]);
@@ -192,7 +193,10 @@ const BaseMarkupStage = ({
 
 	useEffect(() => {
 		if (!textDraftRef.current) return;
-		updateTextDraft({ fontSize });
+		// The committed text wraps at this width, so measure it at the new size.
+		const input = textInputRef.current;
+		input.style.fontSize = `${fontSize}px`;
+		updateTextDraft({ fontSize, width: input.offsetWidth });
 		focusTextEditor();
 	}, [fontSize]);
 
