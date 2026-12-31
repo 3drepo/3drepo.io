@@ -18,6 +18,14 @@
 import { groupByActionTypes } from 'redux-undo';
 import { uuid } from '../../helpers/uuid';
 
+export const fontSizeGroup = (elementName: string, fontSize: number) => `font-size-${elementName}-${fontSize}`;
+
+// A font size change can be followed by a second update with the new text width. Both must be one undo step.
+const getFontSizeGroup = ({ elementName, properties }) => {
+	if (!properties || Object.keys(properties).join() !== 'fontSize') return null;
+	return fontSizeGroup(elementName, properties.fontSize);
+};
+
 export const batchGroupBy = {
 	_group: null,
 	start(group = uuid()) {
@@ -28,6 +36,6 @@ export const batchGroupBy = {
 	},
 	init(rawActions) {
 		const defaultGroupBy = groupByActionTypes(rawActions);
-		return (action) => this._group || defaultGroupBy(action);
+		return (action) => this._group || getFontSizeGroup(action) || defaultGroupBy(action);
 	}
 };
