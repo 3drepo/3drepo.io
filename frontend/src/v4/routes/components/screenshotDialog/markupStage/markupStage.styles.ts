@@ -24,7 +24,7 @@ export const Stage = styled(KonvaStage)`
 
 export const StageContainer = styled.div<{ height: number, width: number }>`
 	position: relative;
-	overflow: hidden;
+	overflow: clip;
 	height: ${(props: any) => `${props.height}px` || 'auto'};
 	width: ${(props: any) => `${props.width}px` || 'auto'};
 `;
