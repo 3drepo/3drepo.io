@@ -23,6 +23,7 @@ import { ceil, isEqual } from 'lodash';
 import { IFontSize, IShapeType, IMode, IStrokeWidth, ICalloutType } from '@components/shared/modalsDispatcher/templates/imagesModal/imageMarkup/imageMarkup.types';
 import { useDispatch, useSelector } from 'react-redux';
 import { CanvasHistoryActions, selectCanvasElements } from '@/v4/modules/canvasHistory';
+import { batchGroupBy } from '@/v4/modules/canvasHistory/canvasHistory.helpers';
 import { withViewer } from '@/v4/services/viewer/viewer';
 import { COLOR } from '@/v4/styles';
 import { downloadAuthUrl } from '@/v5/helpers/download.helper';
@@ -92,6 +93,8 @@ const BaseMarkupStage = ({
 	const [textDraft, setTextDraft] = useState<MarkupTextDraft>(null);
 	const textDraftRef = useRef<MarkupTextDraft>(null);
 	const textInputRef = useRef<HTMLDivElement>(null);
+	// The version of the text being edited that was last saved to the undo history.
+	const recordedTextRef = useRef<MarkupTextDraft>(undefined);
 	const [textEditorSize, setTextEditorSize] = useState({ width: 40, height: 20 });
 
 	const isErasing = mode === MODES.ERASER;
@@ -114,34 +117,47 @@ const BaseMarkupStage = ({
 		setTextDraft(draft);
 	}, []);
 
+	const recordText = useCallback((draft: MarkupTextDraft) => {
+		const recorded = recordedTextRef.current;
+		if (!draft.text.trim() || isEqual(recorded, draft)) return;
+		if (recorded) {
+			updateElement(draft.name, draft);
+		} else {
+			addElement(draft);
+		}
+		recordedTextRef.current = draft;
+	}, [addElement, updateElement]);
+
 	const commitText = useCallback(() => {
 		const draft = textDraftRef.current;
 		if (!draft) return;
-		const original = canvasElements.find((element) => element.name === draft.name);
 		if (!draft.text.trim()) {
-			if (original) removeElement(draft.name);
+			if (recordedTextRef.current) removeElement(draft.name);
 			onSelectedObjectNameChange('');
-		} else if (!original) {
-			addElement(draft);
-		} else if (!isEqual(original, draft)) {
-			updateElement(draft.name, draft);
+		} else {
+			recordText(draft);
 		}
 		setDraft(null);
-	}, [canvasElements, addElement, updateElement, removeElement, onSelectedObjectNameChange, setDraft]);
+	}, [recordText, removeElement, onSelectedObjectNameChange, setDraft]);
 	const commitTextRef = useRef(commitText);
 	commitTextRef.current = commitText;
 
 	const beginTextEdit = useCallback((element: MarkupTextDraft) => {
 		commitText();
+		recordedTextRef.current = undefined;
 		setDraft({ ...element });
 		onSelectedObjectNameChange(element.name);
 	}, [commitText, onSelectedObjectNameChange, setDraft]);
 
 	const updateTextDraft = useCallback((changes: Partial<MarkupTextDraft>) => {
-		if (textDraftRef.current) {
-			setDraft({ ...textDraftRef.current, ...changes });
-		}
-	}, [setDraft]);
+		if (!textDraftRef.current) return;
+		const draft = { ...textDraftRef.current, ...changes };
+		setDraft(draft);
+		// Consecutive typing is grouped into a single undo step.
+		if ('text' in changes) batchGroupBy.start(`typing-${draft.name}`);
+		recordText(draft);
+		batchGroupBy.end();
+	}, [recordText, setDraft]);
 
 	const previewTextDraft = useCallback((changes: Partial<MarkupTextDraft>) => {
 		if (!textDraftRef.current) return;
@@ -179,6 +195,22 @@ const BaseMarkupStage = ({
 		updateTextDraft({ fontSize });
 		focusTextEditor();
 	}, [fontSize]);
+
+	// Keeps the text being edited in step with undo and redo.
+	useEffect(() => {
+		const draft = textDraftRef.current;
+		if (!draft) return;
+		focusTextEditor();
+		const stored = canvasElements.find((element) => element.name === draft.name);
+		if (stored === recordedTextRef.current) return;
+		recordedTextRef.current = stored;
+		if (!stored) {
+			setDraft(null);
+			onSelectedObjectNameChange('');
+		} else if (!isEqual(stored, draft)) {
+			setDraft(stored);
+		}
+	}, [canvasElements]);
 
 	const clearCanvas = useCallback(() => {
 		if (!layerRef.current || !drawingLayerRef.current || !stageRef.current) {

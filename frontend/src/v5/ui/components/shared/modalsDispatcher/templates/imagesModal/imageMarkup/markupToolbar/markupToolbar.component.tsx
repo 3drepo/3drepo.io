@@ -107,18 +107,20 @@ export const MarkupToolbar = ({
 			<ShapeButton value={shape} onChange={onShapeChange} mode={mode} />
 			<CalloutButton value={callout} onChange={onCalloutChange} mode={mode} />
 			<Divider />
-			<ToolbarButton
-				Icon={UndoIcon}
-				title={formatMessage({ id: 'imageMarkup.icon.title.undo', defaultMessage: 'Undo' })}
-				disabled={!hasPastHistory}
-				onClick={onUndo}
-			/>
-			<ToolbarButton
-				Icon={RedoIcon}
-				title={formatMessage({ id: 'imageMarkup.icon.title.redo', defaultMessage: 'Redo' })}
-				onClick={CanvasHistoryActionsDispatchers.redo}
-				disabled={!hasFutureHistory}
-			/>
+			<TextStyleControls>
+				<ToolbarButton
+					Icon={UndoIcon}
+					title={formatMessage({ id: 'imageMarkup.icon.title.undo', defaultMessage: 'Undo' })}
+					disabled={!hasPastHistory}
+					onClick={onUndo}
+				/>
+				<ToolbarButton
+					Icon={RedoIcon}
+					title={formatMessage({ id: 'imageMarkup.icon.title.redo', defaultMessage: 'Redo' })}
+					onClick={CanvasHistoryActionsDispatchers.redo}
+					disabled={!hasFutureHistory}
+				/>
+			</TextStyleControls>
 			<ToolbarButton
 				Icon={ResetIcon}
 				title={formatMessage({ id: 'imageMarkup.icon.title.reset', defaultMessage: 'Reset' })}

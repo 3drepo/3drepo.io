@@ -15,9 +15,9 @@
  *  along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+import { isEqual } from 'lodash';
 import { createActions, createReducer } from 'reduxsauce';
 import undoable from 'redux-undo';
-import { ELEMENT_TYPES } from '../../routes/components/screenshotDialog/markupStage/markupStage.helpers';
 import { batchGroupBy } from './canvasHistory.helpers';
 
 export const { Types: CanvasHistoryTypes, Creators: CanvasHistoryActions } = createActions({
@@ -45,14 +45,14 @@ export const add = (state = INITIAL_STATE, { element }) => {
 
 export const update = (state = INITIAL_STATE, { elementName, properties }) => {
 	const selectedIndex = state.elements.findIndex((el) => el.name === elementName);
-	const elements = [...state.elements];
+	const element = state.elements[selectedIndex];
+	const updatedElement = { ...element, ...properties };
 
-	if (selectedIndex >= 0) {
-		elements[selectedIndex] = {
-			...elements[selectedIndex],
-			...properties
-		};
-	}
+	// Returning the same state stops undo history recording a step that changes nothing.
+	if (selectedIndex < 0 || isEqual(element, updatedElement)) return state;
+
+	const elements = [...state.elements];
+	elements[selectedIndex] = updatedElement;
 	return { ...state, elements };
 };
 

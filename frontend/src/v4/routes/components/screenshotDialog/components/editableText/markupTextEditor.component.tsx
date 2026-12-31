@@ -52,9 +52,17 @@ export const MarkupTextEditor = ({ element, layerOffset, maxWidth, inputRef, onR
 	const initialWidth = useRef(element.width);
 	const initialMaxWidth = useRef(Math.max(40, maxWidth, element.width || 0));
 
+	// Only differs from what's on screen on mount and after undo or redo.
 	useLayoutEffect(() => {
 		const input = inputRef.current;
+		if (input.innerText === element.text) return;
 		input.innerText = element.text;
+		window.getSelection().selectAllChildren(input);
+		window.getSelection().collapseToEnd();
+	}, [element.text, inputRef]);
+
+	useLayoutEffect(() => {
+		const input = inputRef.current;
 		input.focus();
 		const updateSize = () => onResize({ width: input.offsetWidth, height: input.offsetHeight });
 		updateSize();
